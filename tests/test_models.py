@@ -4,8 +4,14 @@ from src.models.predict import DEFAULT_CHECKPOINTS, load_model, predict_image, d
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 TEST_IMAGES_DIR = PROJECT_ROOT / "artifacts" / "datasets" / "processed" / "images" / "test"
+MODEL_TEST_ASSETS_PRESENT = (
+    all(path.is_file() for path in DEFAULT_CHECKPOINTS.values())
+    and TEST_IMAGES_DIR.is_dir()
+    and any(TEST_IMAGES_DIR.glob("*.jpg"))
+)
 
 
+@unittest.skipUnless(MODEL_TEST_ASSETS_PRESENT, "Model weights and a sample dataset image are required")
 class TestModels(unittest.TestCase):
     def test_checkpoints_exist(self):
         for name, path in DEFAULT_CHECKPOINTS.items():

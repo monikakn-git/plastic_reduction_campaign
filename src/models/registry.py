@@ -258,6 +258,26 @@ def backfill_registered_artifacts(
     return int(version.version)
 
 
+def promote_registered_version(
+    model_name: str,
+    version_number: int,
+    alias: str = DEFAULT_ALIAS,
+    tracking_uri: str | None = None,
+) -> int:
+    """Move an alias to an already registered candidate after checking its gates."""
+    client = _client(tracking_uri)
+    version = client.get_model_version(model_name, str(version_number))
+    tags = version.tags or {}
+    if tags.get("evaluation_gate") != "PASSED":
+        raise ValueError(f"Refusing to promote {model_name} version {version_number}: evaluation gate did not pass")
+    if tags.get("risk_verdict") not in {"APPROVED_FOR_PRODUCTION", "PASSED"}:
+        raise ValueError(f"Refusing to promote {model_name} version {version_number}: risk gate did not pass")
+    if tags.get("artifacts_complete") != "true" or not tags.get("checkpoint_sha256"):
+        raise ValueError(f"Refusing to promote {model_name} version {version_number}: governance artifacts are incomplete")
+    client.set_registered_model_alias(model_name, alias, str(version_number))
+    return int(version_number)
+
+
 def register(
     checkpoint: Path,
     evaluation_report: Path,
@@ -314,6 +334,7 @@ def register(
                     "checkpoint_artifact_path": "artifacts/checkpoint",
                     "evaluation_gate": "PASSED",
                     "risk_verdict": str(risk.get("verdict", "PASSED")),
+                    "artifacts_complete": "true",
                 },
             )
     except MlflowException as exc:
@@ -353,7 +374,18 @@ def main() -> int:
         help="Add reports and detailed evaluation files to the currently aliased model run without creating a new version",
     )
     parser.add_argument("--promote", action="store_true", help="Point the MLflow model alias to the new version")
+    parser.add_argument(
+        "--promote-version",
+        type=int,
+        help="Promote an existing gated candidate version without registering a duplicate",
+    )
     args = parser.parse_args()
+    if args.promote and args.promote_version is not None:
+        parser.error("--promote and --promote-version cannot be used together")
+    if args.promote_version is not None:
+        version = promote_registered_version(args.name, args.promote_version, args.alias, args.tracking_uri)
+        print(f"Promoted {args.name} version {version} as {args.alias}")
+        return 0
     if args.backfill_existing:
         version = backfill_registered_artifacts(
             args.checkpoint, args.evaluation, args.risk, args.name,

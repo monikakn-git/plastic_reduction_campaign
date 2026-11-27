@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import random
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pandas as pd
@@ -16,7 +17,13 @@ FEATURE_COLUMNS = ["image_width", "image_height", "total_detections", "mean_conf
 ]
 
 
-def generate_report(reference_path: Path, current_path: Path, output_html: Path, output_json: Path) -> dict:
+def generate_report(
+    reference_path: Path,
+    current_path: Path,
+    output_html: Path,
+    output_json: Path,
+    report_kind: str = "production",
+) -> dict:
     reference = pd.read_csv(reference_path)
     current = pd.read_csv(current_path)
     required = {"model", *FEATURE_COLUMNS}
@@ -35,6 +42,12 @@ def generate_report(reference_path: Path, current_path: Path, output_html: Path,
     output_json.parent.mkdir(parents=True, exist_ok=True)
     snapshot.save_html(str(output_html))
     payload = json.loads(snapshot.json())
+    payload["ecopulse_metadata"] = {
+        "report_kind": report_kind,
+        "generated_at_utc": datetime.now(timezone.utc).isoformat(),
+        "reference_rows": len(reference),
+        "current_rows": len(current),
+    }
     output_json.write_text(json.dumps(payload, indent=2), encoding="utf-8")
     return payload
 
@@ -77,7 +90,7 @@ def main() -> int:
         print(f"Created synthetic drift sample: {current}")
     if current is None:
         parser.error("--current is required unless --demo is specified")
-    generate_report(args.reference, current, args.output, args.json)
+    generate_report(args.reference, current, args.output, args.json, "synthetic_demo" if args.demo else "production")
     print(f"Evidently drift report: {args.output}")
     return 0
 

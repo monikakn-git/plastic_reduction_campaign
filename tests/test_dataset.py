@@ -20,6 +20,12 @@ EXPECTED_CLASSES = {
 }
 
 
+@unittest.skipUnless(
+    DATA_YAML.is_file()
+    and all((DATASET_ROOT / "images" / split).is_dir() and (DATASET_ROOT / "labels" / split).is_dir()
+            for split in ("train", "val", "test")),
+    "DVC dataset assets are required",
+)
 class TestDataset(unittest.TestCase):
     def test_data_yaml_exists(self):
         self.assertTrue(DATA_YAML.is_file(), f"data.yaml not found at {DATA_YAML}")

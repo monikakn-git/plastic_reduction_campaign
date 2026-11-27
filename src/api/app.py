@@ -7,11 +7,13 @@ from typing import Optional
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 from PIL import Image, UnidentifiedImageError
-from prometheus_client import Counter, Histogram
+from prometheus_client import Counter, Gauge, Histogram
+from prometheus_client import REGISTRY
 from prometheus_fastapi_instrumentator import Instrumentator
 
 from src.models.predict import DEFAULT_CHECKPOINTS, get_checkpoint_path, load_model, predict_image
 from src.monitoring.observations import log_observation
+from src.monitoring.metrics import MLOpsReportCollector
 from src.tracking.mlflow_utils import log_prediction
 
 
@@ -24,7 +26,12 @@ UI_FILE = Path(__file__).with_name("ui.html")
 MAX_UPLOAD_BYTES = int(os.environ.get("ECOPULSE_MAX_UPLOAD_BYTES", 10 * 1024 * 1024))
 INFERENCE_SECONDS = Histogram("ecopulse_inference_duration_seconds", "YOLO inference duration", ["model"])
 DETECTIONS_TOTAL = Counter("ecopulse_detections_total", "Detections produced by class", ["model", "class_name"])
+SERVED_MODEL_VERSION = Gauge(
+    "ecopulse_served_model_version", "Model Registry version used by the latest inference (0 means local checkpoint)",
+    ["model"],
+)
 Instrumentator().instrument(app).expose(app, include_in_schema=False)
+REGISTRY.register(MLOpsReportCollector())
 
 
 def _registered_model_for_serving(model_name: str) -> dict | None:
@@ -161,6 +168,7 @@ async def predict(
     except (ValueError, FileNotFoundError) as exc:
         raise HTTPException(status_code=503, detail=f"Model registry unavailable: {exc}") from exc
     checkpoint_path = Path(registered["path"]) if registered else get_checkpoint_path(model_name)
+    SERVED_MODEL_VERSION.labels(model_name).set(int(registered["version"]) if registered else 0)
     if not checkpoint_path.is_file():
         raise HTTPException(
             status_code=400,

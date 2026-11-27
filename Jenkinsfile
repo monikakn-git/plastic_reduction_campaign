@@ -46,11 +46,23 @@ pipeline {
             }
         }
 
+        stage('Prepare release assets') {
+            when {
+                branch 'master'
+            }
+            steps {
+                bat '''
+                    @echo off
+                    "%CI_VENV%\\Scripts\\python.exe" scripts\\prepare_ci_assets.py
+                '''
+            }
+        }
+
         stage('Unit tests') {
             steps {
                 bat '''
                     @echo off
-                    "%CI_VENV%\\Scripts\\python.exe" -m pytest tests\\test_deepchecks_compat.py tests\\test_observability.py tests\\test_registry.py tests\\test_risk_quality_reporting.py tests\\test_tracking.py -v
+                    "%CI_VENV%\\Scripts\\python.exe" -m pytest tests -v --junitxml=reports\\junit.xml
                 '''
             }
         }
@@ -59,12 +71,12 @@ pipeline {
             steps {
                 bat '''
                     @echo off
-                    if exist artifacts\\datasets\\processed\\data.yaml (
-                        "%CI_VENV%\\Scripts\\python.exe" src\\data\\validate_yolo_dataset.py --root artifacts\\datasets\\processed
-                        if errorlevel 1 exit /b 1
-                    ) else (
-                        echo Dataset files are absent from this checkout; skipping dataset validation.
+                    if not exist artifacts\\datasets\\processed\\data.yaml (
+                        if /i "%BRANCH_NAME%"=="master" exit /b 1
+                        echo Dataset files are absent on this non-release branch; dataset validation is not applicable.
+                        exit /b 0
                     )
+                    "%CI_VENV%\\Scripts\\python.exe" src\\data\\validate_yolo_dataset.py --root artifacts\\datasets\\processed
                 '''
             }
         }
@@ -73,20 +85,17 @@ pipeline {
             steps {
                 bat '''
                     @echo off
-                    if exist artifacts\\checkpoints\\yolo11n_best.pt (
-                        if exist artifacts\\datasets\\processed\\data.yaml (
-                            "%CI_VENV%\\Scripts\\python.exe" -m pip install -r requirements-quality.txt
-                            if errorlevel 1 exit /b 1
-                            "%CI_VENV%\\Scripts\\python.exe" src\\models\\evaluate.py --checkpoint artifacts\\checkpoints\\yolo11n_best.pt --split test --no-mlflow
-                            if errorlevel 1 exit /b 1
-                            "%CI_VENV%\\Scripts\\python.exe" src\\models\\risk_quality_checks.py --checkpoint yolo11n
-                            if errorlevel 1 exit /b 1
-                        ) else (
-                            echo Dataset is absent from this checkout; skipping the model quality gate.
-                        )
-                    ) else (
-                        echo Model checkpoint is absent from this checkout; skipping the model quality gate.
+                    if not exist artifacts\\checkpoints\\yolo11n_best.pt (
+                        if /i "%BRANCH_NAME%"=="master" exit /b 1
+                        echo Checkpoint is absent on this non-release branch; model quality gate is not applicable.
+                        exit /b 0
                     )
+                    if not exist artifacts\\datasets\\processed\\data.yaml exit /b 1
+                    "%CI_VENV%\\Scripts\\python.exe" -m pip install -r requirements-quality.txt
+                    if errorlevel 1 exit /b 1
+                    "%CI_VENV%\\Scripts\\python.exe" src\\models\\evaluate.py --checkpoint artifacts\\checkpoints\\yolo11n_best.pt --split test --no-mlflow
+                    if errorlevel 1 exit /b 1
+                    "%CI_VENV%\\Scripts\\python.exe" src\\models\\risk_quality_checks.py --checkpoint yolo11n
                 '''
             }
         }
@@ -106,6 +115,48 @@ pipeline {
             }
         }
 
+        stage('Deploy MLflow to Render') {
+            when {
+                branch 'master'
+            }
+            steps {
+                withCredentials([
+                    string(credentialsId: 'render-mlflow-deploy-hook', variable: 'RENDER_MLFLOW_DEPLOY_HOOK_URL')
+                ]) {
+                    bat '''
+                        @echo off
+                        curl.exe --fail --silent --show-error --request POST "%RENDER_MLFLOW_DEPLOY_HOOK_URL%"
+                        if errorlevel 1 exit /b 1
+                        echo Render accepted the MLflow deploy-hook request. Check Render deploy events and health to confirm deployment success.
+                    '''
+                }
+                withCredentials([
+                    string(credentialsId: 'render-mlflow-health-url', variable: 'RENDER_MLFLOW_HEALTH_URL')
+                ]) {
+                    powershell '''
+                        ./scripts/wait_for_health.ps1 -Url $env:RENDER_MLFLOW_HEALTH_URL -TimeoutSeconds 600
+                    '''
+                }
+            }
+        }
+
+        stage('Register gated model candidate') {
+            when {
+                branch 'master'
+            }
+            steps {
+                withCredentials([
+                    string(credentialsId: 'mlflow-tracking-uri', variable: 'MLFLOW_RELEASE_TRACKING_URI'),
+                    usernamePassword(credentialsId: 'mlflow-tracking-auth', usernameVariable: 'MLFLOW_TRACKING_USERNAME', passwordVariable: 'MLFLOW_TRACKING_PASSWORD')
+                ]) {
+                    bat '''
+                        @echo off
+                        "%CI_VENV%\\Scripts\\python.exe" src\\models\\registry.py --tracking-uri "%MLFLOW_RELEASE_TRACKING_URI%" --name yolo11n --checkpoint artifacts\\checkpoints\\yolo11n_best.pt --evaluation reports\\yolo11n_best_test_evaluation.json --risk reports\\model_risk_quality_report.json
+                    '''
+                }
+            }
+        }
+
         stage('Deploy API to Render') {
             when {
                 branch 'master'
@@ -121,12 +172,21 @@ pipeline {
                         echo Render accepted the API deploy-hook request. Check Render deploy events and health to confirm deployment success.
                     '''
                 }
+                withCredentials([
+                    string(credentialsId: 'render-api-health-url', variable: 'RENDER_API_HEALTH_URL')
+                ]) {
+                    powershell '''
+                        ./scripts/wait_for_health.ps1 -Url $env:RENDER_API_HEALTH_URL -TimeoutSeconds 600
+                    '''
+                }
             }
         }
     }
 
     post {
         always {
+            junit testResults: 'reports/junit.xml', allowEmptyResults: true
+            archiveArtifacts artifacts: 'reports/*evaluation*.json,reports/model_risk_quality_report.*,reports/deepchecks_*_quality.*,reports/production_drift.*,reports/junit.xml', allowEmptyArchive: true
             bat '@echo off\r\nif exist "%CI_VENV%" rmdir /s /q "%CI_VENV%"'
         }
     }

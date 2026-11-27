@@ -66,6 +66,8 @@ services:
     volumes:
       # Persist privacy-safe per-request feature summaries for Evidently.
       - ./monitoring:/app/monitoring
+      # Read the latest offline drift and evaluation reports for Grafana metrics.
+      - ./reports:/app/reports:ro
       # Supply local fallback checkpoints; MLflow production aliases are downloaded on demand.
       - ./artifacts/checkpoints:/app/artifacts/checkpoints:ro
     depends_on:

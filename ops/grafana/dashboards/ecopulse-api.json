@@ -231,6 +231,60 @@
       ],
       "title": "Mean inference latency",
       "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1 }, "overrides": [] },
+      "gridPos": { "h": 6, "w": 8, "x": 16, "y": 24 },
+      "id": 9,
+      "targets": [{ "expr": "ecopulse_drift_value{metric=\"drift_share\"}", "refId": "A" }],
+      "title": "Latest feature drift share",
+      "type": "gauge"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 6, "w": 6, "x": 0, "y": 30 },
+      "id": 10,
+      "targets": [{ "expr": "ecopulse_drift_value{metric=\"drifted_columns\"}", "refId": "A" }],
+      "title": "Drifted feature count",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 6, "w": 6, "x": 6, "y": 30 },
+      "id": 11,
+      "targets": [{ "expr": "ecopulse_model_quality{metric=\"map50\"}", "refId": "A" }],
+      "title": "Latest YOLO11n test mAP50",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 30 },
+      "id": 12,
+      "targets": [{ "expr": "ecopulse_drift_value{metric=\"p_value\"}", "legendFormat": "{{feature}}", "refId": "A" }],
+      "title": "Drift test p-values by feature",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
+      "gridPos": { "h": 6, "w": 6, "x": 0, "y": 38 },
+      "id": 13,
+      "targets": [{ "expr": "ecopulse_served_model_version", "legendFormat": "{{model}}", "refId": "A" }],
+      "title": "Serving model version (0 = local)",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "gridPos": { "h": 6, "w": 6, "x": 6, "y": 38 },
+      "id": 14,
+      "targets": [{ "expr": "time() - ecopulse_drift_report_generated_timestamp_seconds", "refId": "A" }],
+      "title": "Drift report age",
+      "type": "stat"
     }
   ],
   "refresh": "30s",
