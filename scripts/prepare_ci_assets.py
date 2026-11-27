@@ -20,7 +20,10 @@ MODEL_PATH = PROJECT_ROOT / "artifacts" / "checkpoints" / "yolo11n_best.pt"
 
 def _render_model_source() -> tuple[str, str]:
     blueprint = yaml.safe_load((PROJECT_ROOT / "render.yaml").read_text(encoding="utf-8"))
-    api = next(service for service in blueprint["services"] if service.get("name") == "ecopulse-api")
+    api = next(
+        service for service in blueprint["services"]
+        if any(entry.get("key") == "WASTE_MODEL_URL" for entry in service.get("envVars", []))
+    )
     values = {entry["key"]: entry.get("value") for entry in api.get("envVars", []) if "key" in entry}
     url, digest = values.get("WASTE_MODEL_URL"), values.get("WASTE_MODEL_SHA256")
     if not url or not digest:

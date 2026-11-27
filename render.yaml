@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: ecopulse-api
+    name: plastic_reduction_campaign-2
     runtime: docker
     plan: free
     region: oregon
