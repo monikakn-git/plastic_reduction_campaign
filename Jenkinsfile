@@ -109,51 +109,7 @@ pipeline {
                     docker version
                     if errorlevel 1 exit /b 1
                     docker build --tag "ecopulse-api:%BUILD_NUMBER%" --file Dockerfile .
-                    if errorlevel 1 exit /b 1
-                    docker build --tag "ecopulse-mlflow:%BUILD_NUMBER%" --file Dockerfile.mlflow .
                 '''
-            }
-        }
-
-        stage('Deploy MLflow to Render') {
-            when {
-                branch 'master'
-            }
-            steps {
-                withCredentials([
-                    string(credentialsId: 'render-mlflow-deploy-hook', variable: 'RENDER_MLFLOW_DEPLOY_HOOK_URL')
-                ]) {
-                    bat '''
-                        @echo off
-                        curl.exe --fail --silent --show-error --request POST "%RENDER_MLFLOW_DEPLOY_HOOK_URL%"
-                        if errorlevel 1 exit /b 1
-                        echo Render accepted the MLflow deploy-hook request. Check Render deploy events and health to confirm deployment success.
-                    '''
-                }
-                withCredentials([
-                    string(credentialsId: 'render-mlflow-health-url', variable: 'RENDER_MLFLOW_HEALTH_URL')
-                ]) {
-                    powershell '''
-                        ./scripts/wait_for_health.ps1 -Url $env:RENDER_MLFLOW_HEALTH_URL -TimeoutSeconds 600
-                    '''
-                }
-            }
-        }
-
-        stage('Register gated model candidate') {
-            when {
-                branch 'master'
-            }
-            steps {
-                withCredentials([
-                    string(credentialsId: 'mlflow-tracking-uri', variable: 'MLFLOW_RELEASE_TRACKING_URI'),
-                    usernamePassword(credentialsId: 'mlflow-tracking-auth', usernameVariable: 'MLFLOW_TRACKING_USERNAME', passwordVariable: 'MLFLOW_TRACKING_PASSWORD')
-                ]) {
-                    bat '''
-                        @echo off
-                        "%CI_VENV%\\Scripts\\python.exe" src\\models\\registry.py --tracking-uri "%MLFLOW_RELEASE_TRACKING_URI%" --name yolo11n --checkpoint artifacts\\checkpoints\\yolo11n_best.pt --evaluation reports\\yolo11n_best_test_evaluation.json --risk reports\\model_risk_quality_report.json
-                    '''
-                }
             }
         }
 
