@@ -51,19 +51,35 @@ def _fetch_model(url: str, expected_sha256: str) -> None:
         temp_path.unlink(missing_ok=True)
 
 
+def _dataset_splits_ready() -> bool:
+    """Check for actual image and label files, not just stale empty folders."""
+    dataset_root = PROJECT_ROOT / "artifacts" / "datasets" / "processed"
+    image_suffixes = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff"}
+    for split in ("train", "val", "test"):
+        images_dir = dataset_root / "images" / split
+        labels_dir = dataset_root / "labels" / split
+        if not images_dir.is_dir() or not labels_dir.is_dir():
+            return False
+        if not any(path.is_file() and path.suffix.lower() in image_suffixes for path in images_dir.iterdir()):
+            return False
+        if not any(path.is_file() and path.suffix.lower() == ".txt" for path in labels_dir.iterdir()):
+            return False
+    return True
+
+
 def prepare() -> None:
-    split_images = [
-        PROJECT_ROOT / "artifacts" / "datasets" / "processed" / "images" / split
-        for split in ("train", "val", "test")
-    ]
-    if not DATASET_CONFIG.is_file() or any(not path.is_dir() for path in split_images):
+    if not DATASET_CONFIG.is_file() or not _dataset_splits_ready():
         if not DATASET_POINTER.is_file():
             raise FileNotFoundError(f"DVC dataset pointer is missing: {DATASET_POINTER}")
-        print("Dataset is absent; fetching the DVC-tracked processed dataset.", flush=True)
+        print("Dataset files are missing; fetching the DVC-tracked processed dataset.", flush=True)
         subprocess.run(
             [sys.executable, "-m", "dvc", "pull", "--force", str(DATASET_POINTER.relative_to(PROJECT_ROOT))],
             cwd=PROJECT_ROOT,
             check=True,
+        )
+    if not _dataset_splits_ready():
+        raise FileNotFoundError(
+            "The DVC dataset is still incomplete; expected images and labels in train, val, and test splits."
         )
     if DATASET_CONFIG.is_file():
         # The checked-in DVC dataset YAML may contain a developer-machine path.
