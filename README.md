@@ -210,6 +210,28 @@ python src/monitoring/drift.py --reference reports/baseline_inference.csv --curr
 
 The API also exposes Prometheus request, inference-latency, and class-detection metrics at `/metrics`; Compose provisions a Grafana dashboard for them.
 
+#### Phase 3: productionization, drift, and governance
+
+Run a controlled drift demonstration after building the baseline. It creates a clearly labeled synthetic current window (reduced image dimensions, lower confidence, larger boxes, and more detections), then writes the Evidently HTML/JSON report. It does not change production observations:
+
+```bash
+python src/monitoring/drift.py --reference reports/baseline_inference.csv --demo
+```
+
+For live monitoring, submit images through the API to populate `monitoring/inference_observations.csv`, then run:
+
+```bash
+python src/monitoring/drift.py --reference reports/baseline_inference.csv --current monitoring/inference_observations.csv
+```
+
+The CSV stores aggregate image dimensions and detection statistics only; it does not store uploaded images or coordinates. A drift signal is an investigation trigger, not proof that accuracy fell: sample and label recent cases, evaluate them against the current production version, and promote a replacement only after the existing evaluation and risk gates pass. Rebuild the baseline after an approved model or data contract change.
+
+Model versions are immutable MLflow Registry records. Each registration captures the checkpoint digest, evaluation and risk evidence, dataset/config summary, and runtime manifest; its version number identifies that exact artifact and evidence bundle. The `production` alias is the mutable serving pointer, so rollback means moving the alias to a previously approved version. This preserves history and lets API health report the active version. Do not overwrite a registered checkpoint in place; register a new version and promote only after review.
+
+Governance is implemented through reproducibility and release controls: DVC versions datasets, MLflow tracks runs and immutable model versions, evaluation and risk-quality thresholds gate registration, SHA-256 verification protects the served checkpoint, and Jenkins runs quality checks before the Render deploy hooks. Keep credentials in environment/CI secret stores, retain only privacy-safe observation summaries, and record the reason, reviewer, evaluation evidence, and rollback target for each production promotion. These controls are proportionate to an image detection system: they provide lineage, integrity, operational monitoring, and a human review point without treating unsupervised drift as an automatic retraining or deployment decision.
+
+The provisioned **EcoPulse API** Grafana dashboard covers request volume, request failures, p95 inference latency, class detections, and API target health. MLflow remains the source of truth for experiment comparisons and registered versions; the Evidently report is the drift view. Compose endpoints and the pipeline commands above form the project operations dashboard set: Grafana `http://localhost:3000`, MLflow `http://localhost:5001`, and generated drift report `reports/production_drift.html`.
+
 ### Render deployment
 
 The Render Blueprint creates two services: the EcoPulse API/UI and a login-protected MLflow tracking server. The MLflow service stores its SQLite metadata database and artifacts on a 10 GB persistent disk; a persistent disk requires a paid Render service and is limited to one instance. Both services must be in the same Render region. The API uses Render's private network to send prediction runs to MLflow, and the MLflow dashboard is available at the MLflow service's public `onrender.com` URL.

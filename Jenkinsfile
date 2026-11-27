@@ -106,20 +106,19 @@ pipeline {
             }
         }
 
-        stage('Deploy to Render') {
+        stage('Deploy API to Render') {
             when {
                 branch 'master'
             }
             steps {
                 withCredentials([
-                    string(credentialsId: 'render-api-deploy-hook', variable: 'RENDER_API_DEPLOY_HOOK_URL'),
-                    string(credentialsId: 'render-mlflow-deploy-hook', variable: 'RENDER_MLFLOW_DEPLOY_HOOK_URL')
+                    string(credentialsId: 'render-api-deploy-hook', variable: 'RENDER_API_DEPLOY_HOOK_URL')
                 ]) {
                     bat '''
                         @echo off
-                        curl.exe --fail --silent --show-error --request POST "%RENDER_MLFLOW_DEPLOY_HOOK_URL%"
-                        if errorlevel 1 exit /b 1
                         curl.exe --fail --silent --show-error --request POST "%RENDER_API_DEPLOY_HOOK_URL%"
+                        if errorlevel 1 exit /b 1
+                        echo Render accepted the API deploy-hook request. Check Render deploy events and health to confirm deployment success.
                     '''
                 }
             }

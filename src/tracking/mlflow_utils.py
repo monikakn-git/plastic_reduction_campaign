@@ -4,8 +4,6 @@ import os
 from pathlib import Path
 from typing import Any, Optional
 
-import mlflow
-
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 TRACKING_DB = PROJECT_ROOT / "mlflow.db"
 DEFAULT_EXPERIMENT = "ecopulse-waste-detection"
@@ -16,7 +14,7 @@ def get_tracking_uri() -> str:
     tracking_uri = os.environ.get(
         "MLFLOW_TRACKING_URI", f"sqlite:///{TRACKING_DB.as_posix()}"
     ).strip()
-    # Render's fromService hostport reference supplies host:port without a scheme.
+    # Treat a bare host:port value as an HTTP tracking endpoint.
     if tracking_uri and "://" not in tracking_uri:
         tracking_uri = f"http://{tracking_uri}"
     return tracking_uri
@@ -24,6 +22,8 @@ def get_tracking_uri() -> str:
 
 def setup_tracking(experiment_name: str = DEFAULT_EXPERIMENT) -> None:
     """Configure MLflow tracking URI and experiment."""
+    import mlflow
+
     tracking_uri = get_tracking_uri()
     mlflow.set_tracking_uri(tracking_uri)
     mlflow.set_experiment(experiment_name)
@@ -45,6 +45,8 @@ def log_prediction(
         return None
 
     try:
+        import mlflow
+
         setup_tracking(experiment_name)
 
         with mlflow.start_run(run_name="waste-inference") as run:

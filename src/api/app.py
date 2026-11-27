@@ -11,8 +11,6 @@ from prometheus_client import Counter, Histogram
 from prometheus_fastapi_instrumentator import Instrumentator
 
 from src.models.predict import DEFAULT_CHECKPOINTS, get_checkpoint_path, load_model, predict_image
-from src.models.registry import resolve_model
-from mlflow.exceptions import MlflowException
 from src.monitoring.observations import log_observation
 from src.tracking.mlflow_utils import log_prediction
 
@@ -33,6 +31,10 @@ def _registered_model_for_serving(model_name: str) -> dict | None:
     """Resolve MLflow aliases when enabled, otherwise use the local checkpoint."""
     if os.environ.get("ECOPULSE_DISABLE_MLFLOW", "").lower() in {"1", "true", "yes"}:
         return None
+
+    from mlflow.exceptions import MlflowException
+    from src.models.registry import resolve_model
+
     try:
         return resolve_model(model_name)
     except MlflowException as exc:
