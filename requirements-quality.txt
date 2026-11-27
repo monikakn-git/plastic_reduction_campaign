@@ -1,4 +1,6 @@
 # Offline model and production drift quality gates.
 -r requirements.txt
+# Deepchecks still imports pkg_resources; setuptools removed it in v82.
+setuptools<82
 deepchecks[vision]>=0.18.0
 evidently>=0.7.0
