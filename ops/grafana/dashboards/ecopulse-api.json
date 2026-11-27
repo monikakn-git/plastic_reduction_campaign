@@ -233,58 +233,291 @@
       "type": "timeseries"
     },
     {
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0, "max": 1 }, "overrides": [] },
-      "gridPos": { "h": 6, "w": 8, "x": 16, "y": 24 },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 8,
+        "x": 16,
+        "y": 24
+      },
       "id": 9,
-      "targets": [{ "expr": "ecopulse_drift_value{metric=\"drift_share\"}", "refId": "A" }],
+      "targets": [
+        {
+          "expr": "ecopulse_drift_value{metric=\"drift_share\"}",
+          "refId": "A"
+        }
+      ],
       "title": "Latest feature drift share",
       "type": "gauge"
     },
     {
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
-      "gridPos": { "h": 6, "w": 6, "x": 0, "y": 30 },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 6,
+        "x": 0,
+        "y": 30
+      },
       "id": 10,
-      "targets": [{ "expr": "ecopulse_drift_value{metric=\"drifted_columns\"}", "refId": "A" }],
+      "targets": [
+        {
+          "expr": "ecopulse_drift_value{metric=\"drifted_columns\"}",
+          "refId": "A"
+        }
+      ],
       "title": "Drifted feature count",
       "type": "stat"
     },
     {
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
-      "gridPos": { "h": 6, "w": 6, "x": 6, "y": 30 },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 6,
+        "x": 6,
+        "y": 30
+      },
       "id": 11,
-      "targets": [{ "expr": "ecopulse_model_quality{metric=\"map50\"}", "refId": "A" }],
+      "targets": [
+        {
+          "expr": "ecopulse_model_quality{metric=\"map50\"}",
+          "refId": "A"
+        }
+      ],
       "title": "Latest YOLO11n test mAP50",
       "type": "stat"
     },
     {
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 30 },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 30
+      },
       "id": 12,
-      "targets": [{ "expr": "ecopulse_drift_value{metric=\"p_value\"}", "legendFormat": "{{feature}}", "refId": "A" }],
+      "targets": [
+        {
+          "expr": "ecopulse_drift_value{metric=\"p_value\"}",
+          "legendFormat": "{{feature}}",
+          "refId": "A"
+        }
+      ],
       "title": "Drift test p-values by feature",
       "type": "timeseries"
     },
     {
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] },
-      "gridPos": { "h": 6, "w": 6, "x": 0, "y": 38 },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 6,
+        "x": 0,
+        "y": 38
+      },
       "id": 13,
-      "targets": [{ "expr": "ecopulse_served_model_version", "legendFormat": "{{model}}", "refId": "A" }],
+      "targets": [
+        {
+          "expr": "ecopulse_served_model_version",
+          "legendFormat": "{{model}}",
+          "refId": "A"
+        }
+      ],
       "title": "Serving model version (0 = local)",
       "type": "stat"
     },
     {
-      "datasource": { "type": "prometheus", "uid": "prometheus" },
-      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
-      "gridPos": { "h": 6, "w": 6, "x": 6, "y": 38 },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 6,
+        "x": 6,
+        "y": 38
+      },
       "id": 14,
-      "targets": [{ "expr": "time() - ecopulse_drift_report_generated_timestamp_seconds", "refId": "A" }],
+      "targets": [
+        {
+          "expr": "time() - ecopulse_drift_report_generated_timestamp_seconds",
+          "refId": "A"
+        }
+      ],
       "title": "Drift report age",
       "type": "stat"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Detected waste objects excluding trash bins, grouped by the serving model.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 44
+      },
+      "id": 15,
+      "targets": [
+        {
+          "expr": "sum(increase(ecopulse_waste_objects_total[6h])) by (model)",
+          "legendFormat": "{{model}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Waste objects detected (last 6h)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "High and critical severity alerts generated by image analyses.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 44
+      },
+      "id": 16,
+      "targets": [
+        {
+          "expr": "sum(increase(ecopulse_waste_alerts_total[6h])) by (severity, model)",
+          "legendFormat": "{{severity}} · {{model}}",
+          "refId": "A"
+        }
+      ],
+      "title": "High and critical waste alerts (last 6h)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Latest offline test metrics exported from the evaluation report. Values are ratios from 0 to 1.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 52
+      },
+      "id": 17,
+      "targets": [
+        {
+          "expr": "ecopulse_model_quality{metric=~\"precision|recall|map50|map50_95\"}",
+          "legendFormat": "{{model}} · {{metric}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Latest offline model quality",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Counts OpenRouter-assisted responses and rule-based fallback responses. The fallback remains available when the API key is absent or the provider is unavailable.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 52
+      },
+      "id": 18,
+      "targets": [
+        {
+          "expr": "sum(increase(ecopulse_ai_enrichments_total[6h])) by (provider)",
+          "legendFormat": "{{provider}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Decision-support provider usage (last 6h)",
+      "type": "timeseries"
     }
   ],
   "refresh": "30s",
@@ -303,7 +536,8 @@
   },
   "timepicker": {},
   "timezone": "browser",
-  "title": "EcoPulse API",
+  "title": "EcoPulse MLOps Overview",
   "uid": "ecopulse-api",
-  "version": 2
+  "version": 2,
+  "description": "API operations, model quality and serving version, drift, waste severity alerts, and AI decision-support usage."
 }

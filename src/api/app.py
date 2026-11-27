@@ -35,6 +35,9 @@ SERVED_MODEL_VERSION = Gauge(
 )
 WASTE_OBJECTS_TOTAL = Counter("ecopulse_waste_objects_total", "Waste objects detected, excluding bins", ["model"])
 WASTE_ALERTS_TOTAL = Counter("ecopulse_waste_alerts_total", "Waste severity alerts generated", ["severity", "model"])
+AI_ENRICHMENTS_TOTAL = Counter(
+    "ecopulse_ai_enrichments_total", "Decision support enrichments by provider", ["provider"]
+)
 Instrumentator().instrument(app).expose(app, include_in_schema=False)
 REGISTRY.register(MLOpsReportCollector())
 
@@ -249,6 +252,7 @@ async def predict(
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         assessment = enrich_assessment(assessment)
+        AI_ENRICHMENTS_TOTAL.labels(assessment.get("ai_enrichment", {}).get("provider", "unknown")).inc()
         WASTE_OBJECTS_TOTAL.labels(model_name).inc(assessment["waste_object_count"])
         if assessment["severity"]["alert"]:
             WASTE_ALERTS_TOTAL.labels(assessment["severity"]["level"], model_name).inc()

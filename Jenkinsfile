@@ -46,6 +46,15 @@ pipeline {
             }
         }
 
+        stage('Validate monitoring config') {
+            steps {
+                bat '''
+                    @echo off
+                    "%CI_VENV%\\Scripts\\python.exe" scripts\\validate_monitoring_config.py
+                '''
+            }
+        }
+
         stage('Prepare release assets') {
             when {
                 branch 'master'
@@ -144,6 +153,16 @@ pipeline {
             junit testResults: 'reports/junit.xml', allowEmptyResults: true
             archiveArtifacts artifacts: 'reports/*evaluation*.json,reports/model_risk_quality_report.*,reports/deepchecks_*_quality.*,reports/production_drift.*,reports/junit.xml', allowEmptyArchive: true
             bat '@echo off\r\nif exist "%CI_VENV%" rmdir /s /q "%CI_VENV%"'
+            powershell '''
+                if (Get-Command docker -ErrorAction SilentlyContinue) {
+                    $tag = "ecopulse-api:$env:BUILD_NUMBER"
+                    docker image inspect $tag *> $null
+                    if ($LASTEXITCODE -eq 0) {
+                        docker image rm $tag *> $null
+                    }
+                }
+                exit 0
+            '''
         }
     }
 }
