@@ -451,7 +451,7 @@
       "targets": [
         {
           "expr": "sum(increase(ecopulse_waste_alerts_total[6h])) by (severity, model)",
-          "legendFormat": "{{severity}} · {{model}}",
+          "legendFormat": "{{severity}} \u00b7 {{model}}",
           "refId": "A"
         }
       ],
@@ -482,7 +482,7 @@
       "targets": [
         {
           "expr": "ecopulse_model_quality{metric=~\"precision|recall|map50|map50_95\"}",
-          "legendFormat": "{{model}} · {{metric}}",
+          "legendFormat": "{{model}} \u00b7 {{metric}}",
           "refId": "A"
         }
       ],
@@ -518,6 +518,65 @@
       ],
       "title": "Decision-support provider usage (last 6h)",
       "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Metrics for the EcoPulse API process, not the whole host or container.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 60
+      },
+      "id": 19,
+      "targets": [
+        {
+          "expr": "ecopulse_process_cpu_utilization_ratio",
+          "refId": "A"
+        }
+      ],
+      "title": "API process CPU utilization",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "description": "Metrics for the EcoPulse API process, not the whole host or container.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 60
+      },
+      "id": 20,
+      "targets": [
+        {
+          "expr": "ecopulse_process_resident_memory_bytes",
+          "refId": "A"
+        }
+      ],
+      "title": "API process resident memory",
+      "type": "timeseries"
     }
   ],
   "refresh": "30s",
@@ -538,6 +597,6 @@
   "timezone": "browser",
   "title": "EcoPulse MLOps Overview",
   "uid": "ecopulse-api",
-  "version": 2,
-  "description": "API operations, model quality and serving version, drift, waste severity alerts, and AI decision-support usage."
+  "version": 3,
+  "description": "API health, latency, process CPU and memory, model quality and version, drift, waste severity alerts, and AI decision-support usage."
 }

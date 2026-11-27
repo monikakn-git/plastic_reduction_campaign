@@ -26,6 +26,15 @@ def default_thresholds() -> dict[str, int]:
     }
 
 
+def default_category_thresholds() -> dict[str, dict[str, int]]:
+    """Return configured per-category overrides for the UI and API clients."""
+    overrides = load_rules().get("severity_thresholds", {}).get("category_overrides", {})
+    return {
+        str(category): {str(level): int(value) for level, value in thresholds.items()}
+        for category, thresholds in overrides.items()
+    }
+
+
 def _level_for_count(count: int, thresholds: dict[str, int]) -> str:
     if count >= thresholds["critical"]:
         return "critical"
@@ -41,6 +50,8 @@ def assess_detections(
     medium_threshold: int | None = None,
     high_threshold: int | None = None,
     critical_threshold: int | None = None,
+    category_threshold_overrides: dict[str, dict[str, int]] | None = None,
+    recurrence_count: int = 0,
 ) -> dict[str, Any]:
     rules = load_rules()
     configured = rules.get("severity_thresholds", {})
@@ -58,21 +69,37 @@ def assess_detections(
     waste_counts = {key: value for key, value in counts.items() if key not in NON_WASTE_CLASSES}
     total_waste_objects = sum(waste_counts.values())
 
-    severity_candidates = [
-        (_level_for_count(total_waste_objects, thresholds), f"{total_waste_objects} waste objects"),
-    ]
-    for class_name, override in configured.get("category_overrides", {}).items():
+    total_level = _level_for_count(total_waste_objects, thresholds)
+    severity_candidates = [{
+        "level": total_level,
+        "reason": f"{total_waste_objects} waste objects",
+        "count": total_waste_objects,
+        "category": None,
+        "threshold": thresholds.get(total_level),
+    }]
+    all_category_overrides = {
+        category: dict(values)
+        for category, values in configured.get("category_overrides", {}).items()
+    }
+    for category, values in (category_threshold_overrides or {}).items():
+        all_category_overrides.setdefault(category, {}).update(values)
+    for class_name, override in all_category_overrides.items():
         count = waste_counts.get(class_name, 0)
         class_thresholds = {
             key: int(override.get(key, thresholds[key]))
             for key in ("medium", "high", "critical")
         }
         if count:
-            severity_candidates.append((
-                _level_for_count(count, class_thresholds),
-                f"{count} {class_name.replace('_', ' ')} objects",
-            ))
-    severity, reason = max(severity_candidates, key=lambda item: SEVERITY_ORDER[item[0]])
+            level = _level_for_count(count, class_thresholds)
+            severity_candidates.append({
+                "level": level,
+                "reason": f"{count} {class_name.replace('_', ' ')} objects",
+                "count": count,
+                "category": class_name,
+                "threshold": class_thresholds.get(level),
+            })
+    driver = max(severity_candidates, key=lambda item: SEVERITY_ORDER[item["level"]])
+    severity, reason = driver["level"], driver["reason"]
     alert = severity in {"high", "critical"}
     impact_rules = rules.get("impacts", {})
     environmental: list[str] = []
@@ -89,6 +116,10 @@ def assess_detections(
         health = ["No immediate sanitation concern was inferred from the detected objects."]
 
     recommendations = _recommendations(waste_counts, severity)
+    recurrence_count = max(0, int(recurrence_count))
+    if recurrence_count > 0:
+        recommendations.insert(0, "Prioritize this recurring hotspot and check whether earlier cleanup actions were completed.")
+        recommendations = list(dict.fromkeys(recommendations))[:5]
     site_label = "this location"
     dominant = max(waste_counts, key=waste_counts.get) if waste_counts else None
     campaign_name = (
@@ -113,6 +144,8 @@ def assess_detections(
             "Amount collected and correctly segregated (recorded by the field team)",
             "Community participation",
         ],
+        "recurring_hotspot": recurrence_count > 0,
+        "prior_inspections": recurrence_count,
         "review_required": True,
         "dominant_waste_type": dominant,
     }
@@ -137,6 +170,11 @@ def assess_detections(
             "reason": reason,
             "message": alert_message,
             "thresholds": thresholds,
+            "driver_count": driver["count"],
+            "driver_category": driver["category"],
+            "trigger_threshold": driver["threshold"],
+            "prior_site_inspections": recurrence_count,
+            "recurring_hotspot": recurrence_count > 0,
         },
         "impact": {
             "environmental": list(dict.fromkeys(environmental)),

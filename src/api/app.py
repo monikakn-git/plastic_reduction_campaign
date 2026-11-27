@@ -8,11 +8,16 @@ from typing import Optional
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 from PIL import Image, UnidentifiedImageError
+import psutil
 from prometheus_client import Counter, Gauge, Histogram
 from prometheus_client import REGISTRY
 from prometheus_fastapi_instrumentator import Instrumentator
 
-from src.campaigns.decision_support import assess_detections, default_thresholds
+from src.campaigns.decision_support import (
+    assess_detections,
+    default_category_thresholds,
+    default_thresholds,
+)
 from src.campaigns.openrouter import enrich_assessment
 from src.models.predict import DEFAULT_CHECKPOINTS, get_checkpoint_path, load_model, predict_image
 from src.monitoring.observations import log_observation
@@ -38,6 +43,18 @@ WASTE_ALERTS_TOTAL = Counter("ecopulse_waste_alerts_total", "Waste severity aler
 AI_ENRICHMENTS_TOTAL = Counter(
     "ecopulse_ai_enrichments_total", "Decision support enrichments by provider", ["provider"]
 )
+PROCESS_CPU_UTILIZATION = Gauge(
+    "ecopulse_process_cpu_utilization_ratio",
+    "API process CPU use as a fraction of total host CPU capacity",
+)
+PROCESS_MEMORY_BYTES = Gauge(
+    "ecopulse_process_resident_memory_bytes", "API process resident memory in bytes"
+)
+_API_PROCESS = psutil.Process()
+PROCESS_CPU_UTILIZATION.set_function(
+    lambda: _API_PROCESS.cpu_percent(interval=None) / 100 / max(psutil.cpu_count() or 1, 1)
+)
+PROCESS_MEMORY_BYTES.set_function(lambda: _API_PROCESS.memory_info().rss)
 Instrumentator().instrument(app).expose(app, include_in_schema=False)
 REGISTRY.register(MLOpsReportCollector())
 
@@ -78,7 +95,11 @@ def home():
 
 @app.get("/decision-support/config")
 def decision_support_config():
-    return {"severity_thresholds": default_thresholds(), "alert_levels": ["high", "critical"]}
+    return {
+        "severity_thresholds": default_thresholds(),
+        "category_thresholds": default_category_thresholds(),
+        "alert_levels": ["high", "critical"],
+    }
 
 
 @app.get("/", include_in_schema=False)
@@ -130,6 +151,10 @@ async def predict(
     medium_threshold: Optional[int] = Query(default=None, ge=1, le=10000),
     high_threshold: Optional[int] = Query(default=None, ge=1, le=10000),
     critical_threshold: Optional[int] = Query(default=None, ge=1, le=10000),
+    pile_medium_threshold: Optional[int] = Query(default=None, ge=1, le=10000),
+    pile_high_threshold: Optional[int] = Query(default=None, ge=1, le=10000),
+    pile_critical_threshold: Optional[int] = Query(default=None, ge=1, le=10000),
+    prior_site_inspections: int = Query(default=0, ge=0, le=10000),
     model_name: str = Query(
         default="yolo11n",
         description="Model family to run ('yolo11n' or 'yolov8n')",
@@ -246,8 +271,21 @@ async def predict(
         for prediction in result["predictions"]:
             DETECTIONS_TOTAL.labels(model_name, prediction["class_name"]).inc()
         try:
+            pile_values = [pile_medium_threshold, pile_high_threshold, pile_critical_threshold]
+            configured_pile = default_category_thresholds().get("pile", {})
+            selected_pile = [
+                pile_medium_threshold if pile_medium_threshold is not None else configured_pile.get("medium", 5),
+                pile_high_threshold if pile_high_threshold is not None else configured_pile.get("high", 10),
+                pile_critical_threshold if pile_critical_threshold is not None else configured_pile.get("critical", 20),
+            ]
+            if any(value is not None for value in pile_values) and not (
+                0 < selected_pile[0] < selected_pile[1] < selected_pile[2]
+            ):
+                raise HTTPException(status_code=400, detail="Pile thresholds must satisfy 0 < medium < high < critical.")
             assessment = assess_detections(
-                result["predictions"], medium_threshold, high_threshold, critical_threshold
+                result["predictions"], medium_threshold, high_threshold, critical_threshold,
+                {"pile": dict(zip(("medium", "high", "critical"), selected_pile))},
+                prior_site_inspections,
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc

@@ -54,12 +54,14 @@ def enrich_assessment(assessment: dict[str, Any]) -> dict[str, Any]:
         "waste_object_count": assessment.get("waste_object_count", 0),
         "severity_level": assessment.get("severity", {}).get("level", "low"),
         "thresholds": assessment.get("severity", {}).get("thresholds", {}),
+        "prior_site_inspections": assessment.get("severity", {}).get("prior_site_inspections", 0),
+        "recurring_hotspot": assessment.get("severity", {}).get("recurring_hotspot", False),
     }
     system_prompt = (
         "You are EcoPulse's community cleanup planning assistant. Use only the supplied detection counts. "
         "Do not change severity or claim waste weight, contamination, disease, toxic exposure, or a confirmed health outcome. "
         "Describe health and environmental items only as potential concerns requiring field verification. "
-        "Do not infer a location, cause, or material not present in the counts. Return only a JSON object with keys: "
+        "Use prior inspection count only to prioritize follow-up for recurring hotspots. Do not infer a location, cause, or material not present in the counts. Return only a JSON object with keys: "
         "environmental_impacts (array, max 3), potential_health_concerns (array, max 3), recommendations "
         "(array, max 5), campaign (object with name, objective, target_group, activities array, resources array, "
         "success_indicators array). Keep each item short and actionable."
