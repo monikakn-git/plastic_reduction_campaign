@@ -63,6 +63,8 @@ services:
       MLFLOW_TRACKING_URI: "http://mlflow:5000"
       # Enable MLflow integration
       ECOPULSE_DISABLE_MLFLOW: "false"
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      OPENROUTER_MODEL: ${OPENROUTER_MODEL:-openai/gpt-4o-mini}
     volumes:
       # Persist privacy-safe per-request feature summaries for Evidently.
       - ./monitoring:/app/monitoring

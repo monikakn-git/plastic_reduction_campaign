@@ -1,0 +1,60 @@
+# Starting thresholds for the demo workflow; tune with reviewed field data.
+severity_thresholds:
+  medium: 10
+  high: 20
+  critical: 40
+  category_overrides:
+    pile:
+      medium: 5
+      high: 10
+      critical: 20
+
+# This is an explanatory rule base. These are potential concerns, not confirmed harms.
+impacts:
+  bottle:
+    environmental:
+      - Persistent plastic pollution if bottles are not collected and recycled.
+      - Wildlife may ingest or become entangled in discarded plastic.
+    health:
+      - Accumulated litter can contribute to unsanitary surroundings.
+  plastic_bag:
+    environmental:
+      - Plastic bags can enter soil and waterways and obstruct drainage.
+      - Wildlife may ingest or become entangled in discarded plastic.
+    health:
+      - Waste accumulation can attract pests and create sanitation concerns.
+  litter:
+    environmental:
+      - Mixed litter can spread into nearby soil, waterways, or drains.
+    health:
+      - Accumulated litter can attract pests and create unsanitary surroundings.
+  pile:
+    environmental:
+      - A concentrated waste pile can obstruct drainage and spread debris.
+    health:
+      - Waste piles may attract pests and create odour or sanitation concerns.
+  face_mask:
+    environmental:
+      - Improperly discarded masks add persistent litter and may entangle wildlife.
+    health:
+      - Handle discarded masks with suitable precautions; an image cannot establish contamination.
+  cup:
+    environmental:
+      - Discarded cups add litter and may break into smaller pieces over time.
+    health:
+      - Accumulated litter can contribute to unsanitary surroundings.
+  rope:
+    environmental:
+      - Discarded rope can persist and entangle wildlife.
+    health:
+      - Remove carefully to avoid injury during cleanup.
+  sachet:
+    environmental:
+      - Small plastic sachets are difficult to recover and can spread into waterways.
+    health:
+      - Accumulated litter can attract pests and create sanitation concerns.
+  straw:
+    environmental:
+      - Plastic straws can persist as litter and harm wildlife.
+    health:
+      - Accumulated litter can contribute to unsanitary surroundings.

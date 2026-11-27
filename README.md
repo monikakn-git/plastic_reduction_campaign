@@ -133,6 +133,14 @@ Interactive API docs are available at `http://127.0.0.1:8000/docs`.
 Open `http://127.0.0.1:8000/ui` for the EcoPulse Detection Studio. Upload an image, choose a model and confidence threshold, and inspect or download the annotated result. Recent run summaries are stored in your browser.
 If the MLflow registry is unreachable, the API falls back to local checkpoints in `artifacts/checkpoints/` so image inference can continue.
 
+### Decision support and campaign planning
+
+Each prediction also reports waste-object counts (excluding detected bins), a configurable low/medium/high/critical severity, a high/critical alert, potential environmental and sanitation concerns, practical recommendations, and a draft community campaign with success indicators. Default and pile-specific thresholds live in `configs/decision_support.yaml`; the API accepts `medium_threshold`, `high_threshold`, and `critical_threshold` overrides. The app compares follow-up counts on the same browser and asks a person to review campaign actions. Counts are not waste weight or volume, and listed health/environmental effects are possibilities to verify in the field.
+
+When `OPENROUTER_API_KEY` is configured, EcoPulse uses OpenRouter to phrase impact notes, recommendations, and the campaign plan. It sends only detected category counts and the already calculated severity; it does not send the image, filename, site ID, or coordinates. Severity and alerts remain determined by local rules. If the key is absent or the AI request fails, the deterministic local guidance is used.
+
+For local development, copy `.env.example` to `.env` and set `OPENROUTER_API_KEY` there. `.env` is ignored by Git and excluded from Docker build context; never commit or paste the key into source files. `OPENROUTER_MODEL` defaults to `openai/gpt-4o-mini`. For the existing Render service, add `OPENROUTER_API_KEY` as a secret under **Service → Environment** and set `OPENROUTER_MODEL` if desired. Render does not receive the local `.env` file. The free Render service runs the API only; MLflow, Prometheus, and Grafana remain available through local Docker Compose.
+
 ---
 
 ## 4. Docker Deployment

@@ -10,3 +10,4 @@ python-multipart>=0.0.18
 pydantic>=2.7.0
 pillow>=10.0.0
 prometheus-fastapi-instrumentator>=7.0.0
+python-dotenv>=1.0.0

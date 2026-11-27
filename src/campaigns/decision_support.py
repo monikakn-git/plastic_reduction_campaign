@@ -1,0 +1,168 @@
+"""Explainable waste severity, impact, recommendation, and campaign rules."""
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+RULES_PATH = PROJECT_ROOT / "configs" / "decision_support.yaml"
+NON_WASTE_CLASSES = {"trash_bin"}
+SEVERITY_ORDER = {"low": 0, "medium": 1, "high": 2, "critical": 3}
+
+
+def load_rules() -> dict[str, Any]:
+    with RULES_PATH.open("r", encoding="utf-8") as source:
+        return yaml.safe_load(source) or {}
+
+
+def default_thresholds() -> dict[str, int]:
+    configured = load_rules().get("severity_thresholds", {})
+    return {
+        "medium": int(configured.get("medium", 10)),
+        "high": int(configured.get("high", 20)),
+        "critical": int(configured.get("critical", 40)),
+    }
+
+
+def _level_for_count(count: int, thresholds: dict[str, int]) -> str:
+    if count >= thresholds["critical"]:
+        return "critical"
+    if count >= thresholds["high"]:
+        return "high"
+    if count >= thresholds["medium"]:
+        return "medium"
+    return "low"
+
+
+def assess_detections(
+    predictions: list[dict[str, Any]],
+    medium_threshold: int | None = None,
+    high_threshold: int | None = None,
+    critical_threshold: int | None = None,
+) -> dict[str, Any]:
+    rules = load_rules()
+    configured = rules.get("severity_thresholds", {})
+    thresholds = {
+        "medium": int(medium_threshold or configured.get("medium", 10)),
+        "high": int(high_threshold or configured.get("high", 20)),
+        "critical": int(critical_threshold or configured.get("critical", 40)),
+    }
+    if not (0 < thresholds["medium"] < thresholds["high"] < thresholds["critical"]):
+        raise ValueError("Severity thresholds must satisfy 0 < medium < high < critical")
+    counts: dict[str, int] = {}
+    for item in predictions:
+        name = str(item.get("class_name", "unknown")).strip().lower()
+        counts[name] = counts.get(name, 0) + 1
+    waste_counts = {key: value for key, value in counts.items() if key not in NON_WASTE_CLASSES}
+    total_waste_objects = sum(waste_counts.values())
+
+    severity_candidates = [
+        (_level_for_count(total_waste_objects, thresholds), f"{total_waste_objects} waste objects"),
+    ]
+    for class_name, override in configured.get("category_overrides", {}).items():
+        count = waste_counts.get(class_name, 0)
+        class_thresholds = {
+            key: int(override.get(key, thresholds[key]))
+            for key in ("medium", "high", "critical")
+        }
+        if count:
+            severity_candidates.append((
+                _level_for_count(count, class_thresholds),
+                f"{count} {class_name.replace('_', ' ')} objects",
+            ))
+    severity, reason = max(severity_candidates, key=lambda item: SEVERITY_ORDER[item[0]])
+    alert = severity in {"high", "critical"}
+    impact_rules = rules.get("impacts", {})
+    environmental: list[str] = []
+    health: list[str] = []
+    for class_name, count in sorted(waste_counts.items(), key=lambda item: item[1], reverse=True):
+        if count <= 0:
+            continue
+        impact = impact_rules.get(class_name, {})
+        environmental.extend(impact.get("environmental", []))
+        health.extend(impact.get("health", []))
+    if not environmental:
+        environmental = ["No waste objects met the selected confidence threshold."]
+    if not health:
+        health = ["No immediate sanitation concern was inferred from the detected objects."]
+
+    recommendations = _recommendations(waste_counts, severity)
+    site_label = "this location"
+    dominant = max(waste_counts, key=waste_counts.get) if waste_counts else None
+    campaign_name = (
+        "Plastic-Free Neighbourhood Drive"
+        if any(key in waste_counts for key in ("bottle", "plastic_bag", "sachet", "straw"))
+        else "Community Waste Cleanup Drive"
+    )
+    campaign = {
+        "name": campaign_name,
+        "objective": "Reduce visible waste and improve local collection and segregation.",
+        "priority": severity,
+        "target_group": "Residents, shopkeepers, local volunteers, and waste collection teams",
+        "activities": [
+            "Community cleanup and safe collection",
+            "Waste segregation and recyclable material recovery",
+            "Awareness posters or a short community workshop",
+            "Review waste-bin placement at recurring locations",
+        ],
+        "resources": ["Collection bags", "Reusable gloves", "Sorting bins", "Volunteer team"],
+        "success_indicators": [
+            "Change in detected waste counts in a follow-up image",
+            "Amount collected and correctly segregated (recorded by the field team)",
+            "Community participation",
+        ],
+        "review_required": True,
+        "dominant_waste_type": dominant,
+    }
+    if alert:
+        alert_message = (
+            f"{severity.title()} waste accumulation alert: {total_waste_objects} waste objects detected at {site_label}. "
+            "A field inspection is recommended."
+        )
+    elif severity == "medium":
+        alert_message = f"Waste accumulation is at a monitoring level ({total_waste_objects} objects); review the recommendations."
+    else:
+        alert_message = f"Low detected accumulation ({total_waste_objects} waste objects); continue normal monitoring."
+
+    return {
+        "waste_object_count": total_waste_objects,
+        "category_counts": counts,
+        "waste_category_count": len(waste_counts),
+        "severity": {
+            "level": severity,
+            "label": severity.upper(),
+            "alert": alert,
+            "reason": reason,
+            "message": alert_message,
+            "thresholds": thresholds,
+        },
+        "impact": {
+            "environmental": list(dict.fromkeys(environmental)),
+            "health": list(dict.fromkeys(health)),
+            "disclaimer": "These are potential concerns inferred from detected categories, not confirmed contamination or health outcomes. Verify conditions in the field.",
+        },
+        "recommendations": recommendations,
+        "campaign": campaign,
+        "measurement_note": "Object counts are not a measurement of waste weight or volume.",
+    }
+
+
+def _recommendations(counts: dict[str, int], severity: str) -> list[str]:
+    actions: list[str] = []
+    plastic_count = sum(counts.get(name, 0) for name in ("bottle", "plastic_bag", "sachet", "straw", "cup"))
+    if severity in {"high", "critical"}:
+        actions.append("Arrange a field inspection and schedule waste collection at this location.")
+    if plastic_count:
+        actions.append("Separate recyclable plastic from mixed waste and route it to an appropriate collection stream.")
+    if counts.get("pile", 0) or severity in {"high", "critical"}:
+        actions.append("Check drainage and sanitation conditions during the site inspection.")
+    if counts.get("face_mask", 0) or counts.get("rope", 0):
+        actions.append("Use suitable protective equipment when collecting masks, rope, or mixed litter.")
+    if counts.get("trash_bin", 0) == 0:
+        actions.append("Consider adding or relocating a waste bin if this site repeatedly accumulates litter.")
+    if not actions:
+        actions.append("Continue routine monitoring and keep waste collection points accessible.")
+    actions.append("If accumulation recurs, organize a community cleanup and disposal-awareness activity.")
+    return list(dict.fromkeys(actions[:5]))

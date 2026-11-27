@@ -1,6 +1,7 @@
 import io
 import os
 import tempfile
+from uuid import uuid4
 from pathlib import Path
 from typing import Optional
 
@@ -11,6 +12,8 @@ from prometheus_client import Counter, Gauge, Histogram
 from prometheus_client import REGISTRY
 from prometheus_fastapi_instrumentator import Instrumentator
 
+from src.campaigns.decision_support import assess_detections, default_thresholds
+from src.campaigns.openrouter import enrich_assessment
 from src.models.predict import DEFAULT_CHECKPOINTS, get_checkpoint_path, load_model, predict_image
 from src.monitoring.observations import log_observation
 from src.monitoring.metrics import MLOpsReportCollector
@@ -30,6 +33,8 @@ SERVED_MODEL_VERSION = Gauge(
     "ecopulse_served_model_version", "Model Registry version used by the latest inference (0 means local checkpoint)",
     ["model"],
 )
+WASTE_OBJECTS_TOTAL = Counter("ecopulse_waste_objects_total", "Waste objects detected, excluding bins", ["model"])
+WASTE_ALERTS_TOTAL = Counter("ecopulse_waste_alerts_total", "Waste severity alerts generated", ["severity", "model"])
 Instrumentator().instrument(app).expose(app, include_in_schema=False)
 REGISTRY.register(MLOpsReportCollector())
 
@@ -66,6 +71,11 @@ def home():
         "available_models": available_models,
         "default_model": "yolo11n",
     }
+
+
+@app.get("/decision-support/config")
+def decision_support_config():
+    return {"severity_thresholds": default_thresholds(), "alert_levels": ["high", "critical"]}
 
 
 @app.get("/", include_in_schema=False)
@@ -114,6 +124,9 @@ async def predict(
     latitude: Optional[float] = None,
     longitude: Optional[float] = None,
     site_id: Optional[str] = None,
+    medium_threshold: Optional[int] = Query(default=None, ge=1, le=10000),
+    high_threshold: Optional[int] = Query(default=None, ge=1, le=10000),
+    critical_threshold: Optional[int] = Query(default=None, ge=1, le=10000),
     model_name: str = Query(
         default="yolo11n",
         description="Model family to run ('yolo11n' or 'yolov8n')",
@@ -125,6 +138,17 @@ async def predict(
             status_code=400,
             detail="Confidence must be between 0 and 1.",
         )
+
+    threshold_values = [medium_threshold, high_threshold, critical_threshold]
+    if any(value is not None for value in threshold_values):
+        current = default_thresholds()
+        selected = [
+            medium_threshold if medium_threshold is not None else current["medium"],
+            high_threshold if high_threshold is not None else current["high"],
+            critical_threshold if critical_threshold is not None else current["critical"],
+        ]
+        if not (0 < selected[0] < selected[1] < selected[2]):
+            raise HTTPException(status_code=400, detail="Severity thresholds must satisfy 0 < medium < high < critical.")
 
     # Validate image extension
     allowed_extensions = {
@@ -218,6 +242,21 @@ async def predict(
             )
         for prediction in result["predictions"]:
             DETECTIONS_TOTAL.labels(model_name, prediction["class_name"]).inc()
+        try:
+            assessment = assess_detections(
+                result["predictions"], medium_threshold, high_threshold, critical_threshold
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        assessment = enrich_assessment(assessment)
+        WASTE_OBJECTS_TOTAL.labels(model_name).inc(assessment["waste_object_count"])
+        if assessment["severity"]["alert"]:
+            WASTE_ALERTS_TOTAL.labels(assessment["severity"]["level"], model_name).inc()
+        result["run_id"] = uuid4().hex
+        result["site_id"] = site_id
+        result["latitude"] = latitude
+        result["longitude"] = longitude
+        result["assessment"] = assessment
         try:
             log_observation(result, model_name, image_width, image_height, registered)
         except OSError as exc:

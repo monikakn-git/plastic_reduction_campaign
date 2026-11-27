@@ -1,6 +1,8 @@
 # Git and DVC versioning
 .git/
 .gitignore
+.env
+.env.*
 .dvc/
 .dvcignore
 *.dvc
