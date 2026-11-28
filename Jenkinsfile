@@ -53,7 +53,7 @@ pipeline {
                     $workspaceDrive = Get-PSDrive -Name $workspaceDriveName
                     $workspaceFreeGb = [math]::Round($workspaceDrive.Free / 1GB, 1)
                     if ($workspaceFreeGb -lt 20) { throw "The Jenkins workspace drive ($workspaceRoot) needs at least 20 GB free for the DVC dataset. Configure the Multibranch workspace on D: if this drive is low; found $workspaceFreeGb GB." }
-                    if ($env:DVC_REMOTE_URL -match '^[A-Za-z]:[/\\]' -and -not (Test-Path -LiteralPath $env:DVC_REMOTE_URL -PathType Container)) {
+                    if ($env:DVC_REMOTE_URL -match '^[A-Za-z]:' -and -not (Test-Path -LiteralPath $env:DVC_REMOTE_URL -PathType Container)) {
                         throw "Configured local DVC remote is unavailable: $env:DVC_REMOTE_URL. Set ECOPULSE_DVC_REMOTE to a reachable DVC remote."
                     }
                     New-Item -ItemType Directory -Force -Path $env:CI_CACHE_DIR,$env:PIP_CACHE_DIR,$env:DVC_CACHE_DIR | Out-Null
