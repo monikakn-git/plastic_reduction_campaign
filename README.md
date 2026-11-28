@@ -196,6 +196,19 @@ The registration run stores the serving model/checkpoint, evaluation JSON and Ma
 python src/models/registry.py --tracking-uri http://localhost:5000 --name yolo11n --checkpoint artifacts/checkpoints/yolo11n_best.pt --evaluation reports/yolo11n_best_test_evaluation.json --risk reports/model_risk_quality_report.json --backfill-existing
 ```
 
+### Compare YOLO training histories with DVC Plots
+
+The per-epoch training histories for YOLO11n, YOLOv8n, and the YOLO26s V1 candidate are visualized from existing MLflow/Ultralytics `results.csv` artifacts. Run the lightweight exporter to refresh the compact plot CSVs, then generate the interactive DVC HTML report:
+
+```powershell
+.\venv\Scripts\python.exe scripts\prepare_dvc_training_plots.py
+.\venv\Scripts\dvc.exe plots show --out reports\dvc_plots\html
+```
+
+Open `reports/dvc_plots/html/index.html` or use **DVC: Show Plots** in the VS Code Command Palette / DVC Plots view. The eight plots overlay the three models for validation precision, recall, mAP50, mAP50–95, training box/classification loss, and validation box/classification loss. These are training/validation curves, not held-out test metrics. The original run args indicate the same dataset and validation split for all three histories; see `reports/dvc_plots/README.md` for source run IDs and provenance. The CSV snapshots are under 1 KB each and contain no images or checkpoints.
+
+No DVC experiments exist in the current repository yet. The plot overlay compares the three existing model histories directly. Once these plot definitions and CSV snapshots are committed, `dvc plots diff <revision-a> <revision-b>` can compare them across Git revisions. The VS Code Experiments table only lists runs launched as DVC experiments; the current training histories are MLflow runs.
+
 ### Model quality, visual review, and production drift
 
 Install the offline quality dependencies for Deepchecks and Evidently:

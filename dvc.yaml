@@ -1,3 +1,85 @@
+plots:
+  - precision_by_epoch:
+      title: Validation precision by epoch across YOLO models
+      template: linear
+      x: epoch
+      y:
+        reports/dvc_plots/training_history/yolo11n_plitterstreet.csv: precision
+        reports/dvc_plots/training_history/yolov8n_plitterstreet.csv: precision
+        reports/dvc_plots/training_history/yolo26s_v1.csv: precision
+      x_label: Epoch
+      y_label: Validation precision
+  - recall_by_epoch:
+      title: Validation recall by epoch across YOLO models
+      template: linear
+      x: epoch
+      y:
+        reports/dvc_plots/training_history/yolo11n_plitterstreet.csv: recall
+        reports/dvc_plots/training_history/yolov8n_plitterstreet.csv: recall
+        reports/dvc_plots/training_history/yolo26s_v1.csv: recall
+      x_label: Epoch
+      y_label: Validation recall
+  - map50_by_epoch:
+      title: Validation mAP50 by epoch across YOLO models
+      template: linear
+      x: epoch
+      y:
+        reports/dvc_plots/training_history/yolo11n_plitterstreet.csv: map50
+        reports/dvc_plots/training_history/yolov8n_plitterstreet.csv: map50
+        reports/dvc_plots/training_history/yolo26s_v1.csv: map50
+      x_label: Epoch
+      y_label: Validation mAP50
+  - map50_95_by_epoch:
+      title: Validation mAP50-95 by epoch across YOLO models
+      template: linear
+      x: epoch
+      y:
+        reports/dvc_plots/training_history/yolo11n_plitterstreet.csv: map50_95
+        reports/dvc_plots/training_history/yolov8n_plitterstreet.csv: map50_95
+        reports/dvc_plots/training_history/yolo26s_v1.csv: map50_95
+      x_label: Epoch
+      y_label: Validation mAP50-95
+  - training_box_loss_by_epoch:
+      title: Training box loss by epoch across YOLO models
+      template: linear
+      x: epoch
+      y:
+        reports/dvc_plots/training_history/yolo11n_plitterstreet.csv: train_box_loss
+        reports/dvc_plots/training_history/yolov8n_plitterstreet.csv: train_box_loss
+        reports/dvc_plots/training_history/yolo26s_v1.csv: train_box_loss
+      x_label: Epoch
+      y_label: Training box loss
+  - training_classification_loss_by_epoch:
+      title: Training classification loss by epoch across YOLO models
+      template: linear
+      x: epoch
+      y:
+        reports/dvc_plots/training_history/yolo11n_plitterstreet.csv: train_cls_loss
+        reports/dvc_plots/training_history/yolov8n_plitterstreet.csv: train_cls_loss
+        reports/dvc_plots/training_history/yolo26s_v1.csv: train_cls_loss
+      x_label: Epoch
+      y_label: Training classification loss
+  - validation_box_loss_by_epoch:
+      title: Validation box loss by epoch across YOLO models
+      template: linear
+      x: epoch
+      y:
+        reports/dvc_plots/training_history/yolo11n_plitterstreet.csv: val_box_loss
+        reports/dvc_plots/training_history/yolov8n_plitterstreet.csv: val_box_loss
+        reports/dvc_plots/training_history/yolo26s_v1.csv: val_box_loss
+      x_label: Epoch
+      y_label: Validation box loss
+  - validation_classification_loss_by_epoch:
+      title: Validation classification loss by epoch across YOLO models
+      template: linear
+      x: epoch
+      y:
+        reports/dvc_plots/training_history/yolo11n_plitterstreet.csv: val_cls_loss
+        reports/dvc_plots/training_history/yolov8n_plitterstreet.csv: val_cls_loss
+        reports/dvc_plots/training_history/yolo26s_v1.csv: val_cls_loss
+      x_label: Epoch
+      y_label: Validation classification loss
+
 stages:
   validate_dataset:
     cmd: python src/data/validate_yolo_dataset.py
