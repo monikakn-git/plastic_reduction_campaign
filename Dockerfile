@@ -35,6 +35,10 @@ COPY configs/ ./configs/
 COPY artifacts/checkpoints/ ./artifacts/checkpoints/
 COPY reports/ ./reports/
 
+# Jenkins checks out on Windows; normalize shell script line endings in the Linux image.
+RUN python -c "from pathlib import Path; p=Path('scripts/start_render.sh'); b=p.read_bytes(); p.write_bytes(b.replace(b'\\r\\n', b'\\n').replace(b'\\r', b'\\n'))" && \
+    sh -n scripts/start_render.sh
+
 # Create a non-privileged system user for container execution
 RUN useradd -m -u 1000 ecopulse && \
     chown -R ecopulse:ecopulse /app

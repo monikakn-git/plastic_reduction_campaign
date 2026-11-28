@@ -14,6 +14,8 @@ RUN pip install --no-cache-dir --upgrade pip && \
 
 COPY scripts/start_mlflow.sh ./scripts/start_mlflow.sh
 COPY configs/mlflow_auth.ini ./config/mlflow_auth.ini
+RUN python -c "from pathlib import Path; p=Path('scripts/start_mlflow.sh'); b=p.read_bytes(); p.write_bytes(b.replace(b'\\r\\n', b'\\n').replace(b'\\r', b'\\n'))" && \
+    sh -n scripts/start_mlflow.sh
 RUN useradd --create-home --uid 1000 mlflow && \
     mkdir -p /var/data/mlartifacts && \
     chown -R mlflow:mlflow /app /var/data
