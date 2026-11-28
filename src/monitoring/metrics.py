@@ -26,28 +26,54 @@ class MLOpsReportCollector:
             "ecopulse_drift_report_generated_timestamp_seconds",
             "Unix time when the latest drift report was generated",
         )
+        drift_status = GaugeMetricFamily(
+            "ecopulse_drift_status",
+            "Whether a real-data Evidently drift comparison has enough samples",
+            labels=["status"],
+        )
+        drift_observations = GaugeMetricFamily(
+            "ecopulse_drift_observations",
+            "Observation counts used by the latest Evidently drift report",
+            labels=["window"],
+        )
         evaluation = GaugeMetricFamily(
             "ecopulse_model_quality", "Latest offline model evaluation metrics",
             labels=["metric", "model"],
         )
         drift_path = self.reports_dir / "production_drift.json"
+        drift_payload = None
         if drift_path.is_file():
             try:
-                payload = json.loads(drift_path.read_text(encoding="utf-8"))
-                generated_at = payload.get("ecopulse_metadata", {}).get("generated_at_utc")
-                if generated_at:
-                    drift_generated.add_metric([], datetime.fromisoformat(generated_at).timestamp())
-                for item in payload.get("metrics", []):
-                    name = item.get("metric_name", "")
-                    value = item.get("value")
-                    if "DriftedColumnsCount" in name and isinstance(value, dict):
-                        drift.add_metric(["drifted_columns", "all"], float(value.get("count", 0)))
-                        drift.add_metric(["drift_share", "all"], float(value.get("share", 0)))
-                    elif "column=" in name and isinstance(value, (int, float)):
-                        feature = name.split("column=", 1)[1].split(",", 1)[0]
-                        drift.add_metric(["p_value", feature], float(value))
+                drift_payload = json.loads(drift_path.read_text(encoding="utf-8"))
             except (OSError, ValueError, TypeError, json.JSONDecodeError):
-                pass
+                drift_payload = None
+
+        metadata = (drift_payload or {}).get("ecopulse_metadata", {})
+        valid_production_report = (
+            metadata.get("report_kind") == "production"
+            and (drift_payload or {}).get("status") in {"ok", "insufficient_data"}
+        )
+        # Ignore old reports without an explicit real-production status and
+        # never export their sample counts as if they came from API traffic.
+        if not valid_production_report:
+            metadata = {}
+        status = (drift_payload or {}).get("status") if valid_production_report else "insufficient_data"
+        drift_status.add_metric([status], 1)
+        drift_observations.add_metric(["reference"], float(metadata.get("reference_rows", 0)))
+        drift_observations.add_metric(["current"], float(metadata.get("current_rows", 0)))
+        if status == "ok":
+            generated_at = metadata.get("generated_at_utc")
+            if generated_at:
+                drift_generated.add_metric([], datetime.fromisoformat(generated_at).timestamp())
+            for item in drift_payload.get("metrics", []):
+                name = item.get("metric_name", "")
+                value = item.get("value")
+                if "DriftedColumnsCount" in name and isinstance(value, dict):
+                    drift.add_metric(["drifted_columns", "all"], float(value.get("count", 0)))
+                    drift.add_metric(["drift_share", "all"], float(value.get("share", 0)))
+                elif "column=" in name and isinstance(value, (int, float)):
+                    feature = name.split("column=", 1)[1].split(",", 1)[0]
+                    drift.add_metric(["p_value", feature], float(value))
         evaluation_path = self.reports_dir / "yolo11n_best_test_evaluation.json"
         if evaluation_path.is_file():
             try:
@@ -59,4 +85,6 @@ class MLOpsReportCollector:
                 pass
         yield drift
         yield drift_generated
+        yield drift_status
+        yield drift_observations
         yield evaluation

@@ -1,17 +1,18 @@
 import io
 import os
 import tempfile
+import threading
 from uuid import uuid4
 from pathlib import Path
 from typing import Optional
 
-from fastapi import FastAPI, File, HTTPException, Query, UploadFile
+from fastapi import BackgroundTasks, FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 from PIL import Image, UnidentifiedImageError
 import psutil
 from prometheus_client import Counter, Gauge, Histogram
 from prometheus_client import REGISTRY
-from prometheus_fastapi_instrumentator import Instrumentator
+from prometheus_fastapi_instrumentator import Instrumentator, metrics
 
 from src.campaigns.decision_support import (
     assess_detections,
@@ -58,12 +59,74 @@ PROCESS_MEMORY_BYTES = Gauge(
     "ecopulse_process_resident_memory_bytes", "API process resident memory in bytes"
 )
 _API_PROCESS = psutil.Process()
+DRIFT_REFRESH_EVERY = int(os.environ.get("ECOPULSE_DRIFT_REFRESH_EVERY", "25"))
+_DRIFT_REFRESH_LOCK = threading.Lock()
+_DRIFT_OBSERVATIONS_SINCE_START = 0
+_DRIFT_REFRESH_PENDING = False
+_DRIFT_REFRESH_REQUESTED = False
 PROCESS_CPU_UTILIZATION.set_function(
     lambda: _API_PROCESS.cpu_percent(interval=None) / 100 / max(psutil.cpu_count() or 1, 1)
 )
 PROCESS_MEMORY_BYTES.set_function(lambda: _API_PROCESS.memory_info().rss)
-Instrumentator().instrument(app).expose(app, include_in_schema=False)
+Instrumentator().add(metrics.default()).instrument(app).expose(app, include_in_schema=False)
 REGISTRY.register(MLOpsReportCollector())
+
+
+def _schedule_drift_refresh() -> bool:
+    """Schedule a real-data report after each configured number of observations."""
+    global _DRIFT_OBSERVATIONS_SINCE_START, _DRIFT_REFRESH_REQUESTED, _DRIFT_REFRESH_PENDING
+    if DRIFT_REFRESH_EVERY < 1:
+        return False
+    with _DRIFT_REFRESH_LOCK:
+        _DRIFT_OBSERVATIONS_SINCE_START += 1
+        if _DRIFT_OBSERVATIONS_SINCE_START % DRIFT_REFRESH_EVERY:
+            return False
+        if _DRIFT_REFRESH_PENDING:
+            _DRIFT_REFRESH_REQUESTED = True
+            return False
+        _DRIFT_REFRESH_PENDING = True
+        return True
+
+
+def _refresh_real_drift_report() -> None:
+    """Run outside the prediction handler and publish only real-data reports."""
+    global _DRIFT_REFRESH_PENDING, _DRIFT_REFRESH_REQUESTED
+    while True:
+        try:
+            from src.monitoring.drift import refresh_production_report
+
+            payload = refresh_production_report()
+            metadata = payload.get("ecopulse_metadata", {})
+            print(
+                "Evidently production drift refresh: "
+                f"status={payload.get('status')}, model={metadata.get('model')}, "
+                f"current_rows={metadata.get('current_rows', 0)}"
+            )
+        except Exception as exc:
+            # Monitoring failures must not affect image predictions.
+            print(f"Warning: could not refresh Evidently drift report: {exc}")
+
+        with _DRIFT_REFRESH_LOCK:
+            if _DRIFT_REFRESH_REQUESTED:
+                _DRIFT_REFRESH_REQUESTED = False
+                continue
+            _DRIFT_REFRESH_PENDING = False
+            return
+
+
+@app.on_event("startup")
+def _refresh_drift_report_on_startup() -> None:
+    """Replace stale bundled reports with current persisted-data status on boot."""
+    global _DRIFT_REFRESH_PENDING
+    with _DRIFT_REFRESH_LOCK:
+        if _DRIFT_REFRESH_PENDING:
+            return
+        _DRIFT_REFRESH_PENDING = True
+    threading.Thread(
+        target=_refresh_real_drift_report,
+        name="ecopulse-drift-refresh",
+        daemon=True,
+    ).start()
 
 
 def _registered_model_for_serving(model_name: str) -> dict | None:
@@ -153,6 +216,7 @@ def health():
 
 @app.post("/predict")
 async def predict(
+    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     confidence: float = 0.25,
     latitude: Optional[float] = None,
@@ -328,6 +392,8 @@ async def predict(
         result["assessment"] = assessment
         try:
             log_observation(result, model_name, image_width, image_height, registered)
+            if _schedule_drift_refresh():
+                background_tasks.add_task(_refresh_real_drift_report)
         except OSError as exc:
             print(f"Warning: could not persist drift observation: {exc}")
 

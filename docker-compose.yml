@@ -63,13 +63,19 @@ services:
       MLFLOW_TRACKING_URI: "http://mlflow:5000"
       # Enable MLflow integration
       ECOPULSE_DISABLE_MLFLOW: "false"
+      # Keep real inference observations and drift reports visible to this API.
+      ECOPULSE_OBSERVATIONS_PATH: /app/monitoring/inference_observations.csv
+      ECOPULSE_REPORTS_DIR: /app/reports
+      ECOPULSE_DRIFT_REFERENCE_PATH: /app/reports/baseline_inference.csv
+      ECOPULSE_DRIFT_MIN_OBSERVATIONS: "30"
+      ECOPULSE_DRIFT_REFRESH_EVERY: "25"
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       OPENROUTER_MODEL: ${OPENROUTER_MODEL:-openai/gpt-4o-mini}
     volumes:
       # Persist privacy-safe per-request feature summaries for Evidently.
       - ./monitoring:/app/monitoring
-      # Read the latest offline drift and evaluation reports for Grafana metrics.
-      - ./reports:/app/reports:ro
+      # Persist the real-data drift report and expose it to the metrics collector.
+      - ./reports:/app/reports
       # Supply local fallback checkpoints; MLflow production aliases are downloaded on demand.
       - ./artifacts/checkpoints:/app/artifacts/checkpoints:ro
     depends_on:

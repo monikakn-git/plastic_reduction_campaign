@@ -226,30 +226,30 @@ python src/visualization/inspect_with_fiftyone.py --checkpoint artifacts/checkpo
 
 Pytest runs the automated checks with `python -m pytest`. The risk gate runs Deepchecks image/label integrity checks and writes JSON/HTML artifacts under `reports/`.
 
-For production drift, generate a reference observation set from the held-out test images, then compare it with the privacy-safe feature summaries the API writes to `monitoring/inference_observations.csv`:
+For production drift, generate a reference observation set from the held-out test images, then compare it with the privacy-safe inference summaries the API writes to `monitoring/inference_observations.csv`. The comparison filters both windows to the same model; if multiple reference model slices match current observations, select one with `--model`. `model` is cohort metadata, not an Evidently drift feature:
 
 ```bash
 python src/monitoring/build_baseline.py --checkpoint artifacts/checkpoints/yolo11n_best.pt --limit 300
 python src/monitoring/drift.py --reference reports/baseline_inference.csv --current monitoring/inference_observations.csv
 ```
 
-The API exposes Prometheus request, inference-latency, class-detection, waste-object, severity-alert, AI-enrichment-provider, API-process CPU and resident-memory, and last-served model-version metrics at `/metrics`. Compose provisions a 20-panel Grafana dashboard that also reads the latest offline Evidently drift report and test evaluation from the read-only `reports/` mount. It covers API health and errors, request and inference volume, latency, detection classes, waste counts and high/critical alerts, API-process CPU and memory, AI-provider versus rules-fallback usage, drift share and feature p-values, drift report age, offline model metrics, and serving registry version (`0` means local-checkpoint fallback). New inference and AI-provider panels fill after the API receives requests; evaluation and drift panels require their corresponding report files. MLflow remains the place to inspect run lineage, full version evidence, and promotion history.
+The API exposes Prometheus request, inference-latency, class-detection, waste-object, severity-alert, AI-enrichment-provider, API-process CPU and resident-memory, and last-served model-version metrics at `/metrics`. Compose provisions a 20-panel Grafana dashboard that reads the latest Evidently drift report and test evaluation from the shared `reports/` mount. It covers API health and errors, request and inference volume, latency, detection classes, waste counts and high/critical alerts, API-process CPU and memory, AI-provider versus rules-fallback usage, drift share and feature p-values, drift report age, offline model metrics, and serving registry version (`0` means local-checkpoint fallback). The drift collector also exposes `ecopulse_drift_status` and `ecopulse_drift_observations` so cold-start sample counts are visible at `/metrics`. New inference and AI-provider panels fill after the API receives requests; evaluation and drift panels require their corresponding report files. MLflow remains the place to inspect run lineage, full version evidence, and promotion history.
 
 #### Phase 3: productionization, drift, and governance
 
-Run a controlled drift demonstration after building the baseline. It creates a reproducible synthetic current window (reduced image dimensions, lower confidence, larger boxes, and more detections), then writes the Evidently HTML/JSON report with `report_kind: synthetic_demo`, generation time, and sample counts. It does not change production observations. The dashboard will display this report as the latest drift result; run a production comparison afterward to replace the demo result:
+Production drift uses only real summaries recorded by successful `/predict` requests. In Compose, these are appended to `monitoring/inference_observations.csv` on the host-mounted `monitoring/` directory. The API refreshes the report on startup and after every 25 newly logged predictions. Both the baseline and current window must have at least 30 rows for the same model; otherwise the report says `status: insufficient_data` and includes sample counts. No synthetic rows are created. The report mount is writable so Grafana's API metrics collector sees the updated report on its next scrape.
 
 ```bash
-python src/monitoring/drift.py --reference reports/baseline_inference.csv --demo
+python src/monitoring/drift.py --reference reports/baseline_inference.csv --current monitoring/inference_observations.csv --min-samples 30
 ```
 
-For live monitoring, submit images through the API to populate `monitoring/inference_observations.csv`, then run:
+You can also run the command manually to refresh immediately. It defaults to the same baseline and real API observation paths. Use `--model yolo11n` if the reference contains multiple model slices and the intended comparison is not unambiguous:
 
 ```bash
-python src/monitoring/drift.py --reference reports/baseline_inference.csv --current monitoring/inference_observations.csv
+python src/monitoring/drift.py --model yolo11n
 ```
 
-The CSV stores aggregate image dimensions and detection statistics only; it does not store uploaded images or coordinates. A drift signal is an investigation trigger, not proof that accuracy fell: sample and label recent cases, evaluate them against the current production version, and promote a replacement only after the existing evaluation and risk gates pass. Rebuild the baseline after an approved model or data contract change.
+The CSV stores aggregate image dimensions and detection statistics only; it does not store uploaded images or coordinates. Evidently therefore monitors shifts in these summaries, not visual/pixel-level image drift or model accuracy. A drift signal is an investigation trigger, not proof that accuracy fell: sample and label recent cases, evaluate them against the current production version, and promote a replacement only after the existing evaluation and risk gates pass. Rebuild the baseline after an approved model or data contract change. Docker Compose bind mounts preserve observations and reports across local container restarts; the current Render service has no persistent disk configured, so its container-local observations would not survive a Render restart.
 
 Model versions are immutable MLflow Registry records. Each registration captures the checkpoint digest, evaluation and risk evidence, dataset/config summary, and runtime manifest; its version number identifies that exact artifact and evidence bundle. The `production` alias is the mutable serving pointer, so rollback means moving the alias to a previously approved version. This preserves history and lets API health report the active version. Do not overwrite a registered checkpoint in place; register a new version and promote only after review.
 
