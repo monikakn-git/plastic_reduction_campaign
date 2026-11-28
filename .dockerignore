@@ -29,6 +29,9 @@ mlflow.db-shm
 mlflow.db-wal
 runs/
 yolo_runs/
+reports/**
+!reports/baseline_inference.csv
+!reports/yolo11n_best_test_evaluation.json
 
 # IDE and OS
 .vscode/

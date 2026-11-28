@@ -35,23 +35,30 @@ def train_model(
 ) -> dict[str, Any]:
     """Train or fine-tune YOLO waste detection model with MLflow tracking."""
     cfg_path = Path(config_path or DEFAULT_CONFIG)
-
-    config = {}
-    if cfg_path.is_file():
-        with cfg_path.open("r", encoding="utf-8") as f:
-            config = yaml.safe_load(f) or {}
+    if not cfg_path.is_absolute():
+        cfg_path = PROJECT_ROOT / cfg_path
+    if not cfg_path.is_file():
+        raise FileNotFoundError(f"Training config not found: {cfg_path}")
+    with cfg_path.open("r", encoding="utf-8") as f:
+        config = yaml.safe_load(f) or {}
 
     training_cfg = config.get("training", {})
     output_cfg = config.get("output", {})
     tracking_cfg = config.get("tracking", {})
 
     model_name = config.get("model", {}).get("name", "yolov8n.yaml")
+    model_path = Path(model_name)
+    project_model_path = model_path if model_path.is_absolute() else PROJECT_ROOT / model_path
+    if project_model_path.is_file():
+        model_name = str(project_model_path)
     data_path = Path(
         data_yaml_path
         or os.environ.get("WASTE_DATA_YAML")
         or config.get("dataset", {}).get("path", DEFAULT_DATA_YAML)
         or DEFAULT_DATA_YAML
     )
+    if not data_path.is_absolute():
+        data_path = PROJECT_ROOT / data_path
 
     if not data_path.is_file():
         raise FileNotFoundError(f"Dataset YAML not found: {data_path}")
@@ -92,10 +99,23 @@ def train_model(
     }
 
     exp_name = experiment_name or tracking_cfg.get("experiment_name", "ecopulse-waste-detection")
-    tracking_db = PROJECT_ROOT / "mlflow.db"
-    tracking_uri = os.environ.get("MLFLOW_TRACKING_URI", f"sqlite:///{tracking_db.as_posix()}")
+    tracking_db = Path(os.environ.get("MLFLOW_SQLITE_PATH", PROJECT_ROOT / "mlflow.db"))
+    tracking_uri = os.environ.get("MLFLOW_TRACKING_URI", f"sqlite:///{tracking_db.as_posix()}").strip()
     mlflow.set_tracking_uri(tracking_uri)
-    mlflow.set_experiment(exp_name)
+    try:
+        mlflow.set_experiment(exp_name)
+    except Exception as exc:
+        is_remote = tracking_uri.lower().startswith(("http://", "https://"))
+        if not is_remote or not tracking_cfg.get("fallback_to_local", True):
+            raise
+        local_uri = f"sqlite:///{tracking_db.resolve().as_posix()}"
+        print(
+            f"Warning: MLflow server at {tracking_uri} is unavailable ({exc}); "
+            f"using local tracking database {tracking_db}."
+        )
+        mlflow.set_tracking_uri(local_uri)
+        mlflow.set_experiment(exp_name)
+        tracking_uri = local_uri
 
     with mlflow.start_run(run_name=run_name):
         mlflow.log_params({
@@ -105,6 +125,7 @@ def train_model(
             "batch_size": batch_val,
             "device": device_val,
             "dataset_yaml": str(data_path),
+            "tracking_uri": tracking_uri,
         })
 
         results = model.train(**train_args)

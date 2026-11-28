@@ -1,3 +1,3 @@
-cd D:\mlops
+# From PowerShell, run in the project root (D:\mlops):
 .\venv\Scripts\Activate.ps1
-python -m mlflow ui --backend-store-uri "sqlite:///D:/mlops/mlflow.db" --host 127.0.0.1 --port 5000
+python -m mlflow ui --backend-store-uri "sqlite:///mlflow.db" --host 127.0.0.1 --port 5000

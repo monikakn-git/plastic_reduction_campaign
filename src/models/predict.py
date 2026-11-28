@@ -32,13 +32,6 @@ def refresh_candidate_checkpoints() -> None:
 refresh_candidate_checkpoints()
 
 LOCAL_CHECKPOINT = DEFAULT_CHECKPOINTS["yolo11n"]
-DRIVE_CHECKPOINT = (
-    Path(r"G:\My Drive\datasets\Ai_Waste_Campaign")
-    / "yolo_runs"
-    / "yolo11n_waste_detection"
-    / "weights"
-    / "best.pt"
-)
 
 CLASS_NAMES = {
     0: "litter",
@@ -57,7 +50,7 @@ _model_cache: dict[str, YOLO] = {}
 
 
 def get_checkpoint_path(model_key: str = "yolo11n") -> Path:
-    """Resolve the active model checkpoint path with fallback.
+    """Resolve the requested local model checkpoint without changing models.
 
     Args:
         model_key: Checkpoint key ('yolo11n' or 'yolov8n') or path string.
@@ -69,23 +62,19 @@ def get_checkpoint_path(model_key: str = "yolo11n") -> Path:
         p = Path(env_path)
         if p.is_file():
             return p
+        raise FileNotFoundError(f"WASTE_MODEL_PATH points to a missing checkpoint: {p}")
 
-    for k, p in DEFAULT_CHECKPOINTS.items():
-        if k.replace("-", "").replace("_", "") in key and p.is_file():
-            return p
-
-    # Fallback to local default checkpoint
-    if LOCAL_CHECKPOINT.is_file():
-        return LOCAL_CHECKPOINT
-
-    # Fallback to YOLOv8 if YOLO11 is absent
-    if DEFAULT_CHECKPOINTS["yolov8n"].is_file():
-        return DEFAULT_CHECKPOINTS["yolov8n"]
-
-    if DRIVE_CHECKPOINT.is_file():
-        return DRIVE_CHECKPOINT
-
-    return LOCAL_CHECKPOINT
+    aliases = {"yolo11n": "yolo11n", "default": "yolo11n", "yolov8n": "yolov8n", "yolo26sv1": "yolo26s_v1"}
+    canonical_key = aliases.get(key)
+    if canonical_key is None:
+        raise ValueError(f"Unknown model key '{model_key}'. Available: {', '.join(DEFAULT_CHECKPOINTS)}")
+    checkpoint = DEFAULT_CHECKPOINTS.get(canonical_key)
+    if checkpoint is None or not checkpoint.is_file():
+        raise FileNotFoundError(
+            f"Checkpoint for requested model '{model_key}' is unavailable. "
+            f"Expected: {checkpoint or 'a trained local candidate checkpoint'}"
+        )
+    return checkpoint
 
 
 def detect_model_name(checkpoint_path: str | Path) -> str:

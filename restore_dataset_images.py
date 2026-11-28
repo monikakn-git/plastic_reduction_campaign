@@ -3,9 +3,14 @@ from pathlib import Path
 import zipfile
 import shutil
 import time
+import os
 
-ARCHIVE = Path(r"D:\mlops\images.zip")
-DATASET = Path(r"D:\mlops\artifacts\datasets\processed")
+PROJECT_ROOT = Path(__file__).resolve().parent
+ARCHIVE = Path(os.environ.get("WASTE_IMAGES_ZIP", PROJECT_ROOT / "images.zip"))
+DATASET = Path(os.environ.get("WASTE_DATASET_ROOT", PROJECT_ROOT / "artifacts" / "datasets" / "processed"))
+
+if not ARCHIVE.is_file():
+    raise FileNotFoundError(f"Image archive not found: {ARCHIVE}. Set WASTE_IMAGES_ZIP to its location.")
 
 EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
 

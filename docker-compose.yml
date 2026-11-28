@@ -20,21 +20,27 @@ services:
   # artifacts are persisted under ./mlruns on the host.
   # ---------------------------------------------------------------------------
   mlflow:
-    image: python:3.11-slim
+    image: ecopulse-mlflow:local
+    build:
+      context: .
+      dockerfile: Dockerfile.mlflow
     container_name: ecopulse-mlflow
     ports:
       # Keep the host UI accessible when another local MLflow service uses 5000.
       # The API still reaches MLflow over the Compose network at mlflow:5000.
       - "127.0.0.1:5001:5000"
     command:
-      - bash
-      - -c
-      - >-
-        pip install 'mlflow>=2.15.0' &&
-        exec mlflow server --host 0.0.0.0 --port 5000 --backend-store-uri sqlite:////data/mlflow.db --serve-artifacts --artifacts-destination /data/mlruns --allowed-hosts 'localhost:*,127.0.0.1:*,mlflow:5000,ecopulse-mlflow:5000' --cors-allowed-origins 'http://localhost:5000,http://127.0.0.1:5000'
+      - sh
+      - scripts/start_mlflow.sh
     volumes:
-      - mlflow-data:/data
-      - ./.docker-cache/pip:/root/.cache/pip
+      - mlflow-data:/var/data
+    environment:
+      MLFLOW_TRACKING_USERNAME: ${MLFLOW_TRACKING_USERNAME:-admin}
+      # Local-only fallback; set a unique secret before exposing this service.
+      MLFLOW_TRACKING_PASSWORD: ${MLFLOW_TRACKING_PASSWORD:-ecopulse-local-only}
+      MLFLOW_FLASK_SERVER_SECRET_KEY: ${MLFLOW_FLASK_SERVER_SECRET_KEY:-local-only-change-before-exposure}
+      MLFLOW_BACKEND_STORE_URI: sqlite:////var/data/mlflow.db
+      MLFLOW_ARTIFACTS_DESTINATION: /var/data/mlartifacts
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=3)"]

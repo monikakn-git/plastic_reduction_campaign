@@ -6,6 +6,10 @@ __pycache__/
 venv/
 .env
 
+# Secret environment files; keep the checked-in template.
+.env.*
+!.env.example
+
 # Dataset archives and raw data
 *.zip
 data/raw/
@@ -38,6 +42,9 @@ mlflow.db-shm
 mlflow.db-wal
 reports/junit*.xml
 reports/pytest-tmp/
+reports/drift/
+reports/mlflow_artifacts/
+reports/production_drift.*
 
 # Training outputs
 runs/
@@ -51,6 +58,8 @@ mlruns/
 __pycache__/
 *.pyc
 .pytest_cache/
+.pytest-tmp-audit/
+pytest-run-audit-*/
 # Allow DVC metadata for project datasets
 !artifacts/datasets/
 !artifacts/datasets/*.dvc

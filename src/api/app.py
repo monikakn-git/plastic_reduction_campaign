@@ -2,6 +2,7 @@ import io
 import os
 import tempfile
 import threading
+from contextlib import asynccontextmanager
 from uuid import uuid4
 from pathlib import Path
 from typing import Optional
@@ -10,6 +11,7 @@ from fastapi import BackgroundTasks, FastAPI, File, HTTPException, Query, Upload
 from fastapi.responses import FileResponse
 from PIL import Image, UnidentifiedImageError
 import psutil
+from starlette.concurrency import run_in_threadpool
 from prometheus_client import Counter, Gauge, Histogram
 from prometheus_client import REGISTRY
 from prometheus_fastapi_instrumentator import Instrumentator, metrics
@@ -33,13 +35,22 @@ from src.monitoring.metrics import MLOpsReportCollector
 from src.tracking.mlflow_utils import log_prediction
 
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Start the asynchronous production-drift refresh with the API lifecycle."""
+    _refresh_drift_report_on_startup()
+    yield
+
+
 app = FastAPI(
     title="EcoPulse AI Waste Detection API",
     description="Waste detection using YOLO11n and YOLOv8n baselines, with an optional local YOLO26s version 1 candidate",
     version="1.0.0",
+    lifespan=lifespan,
 )
 UI_FILE = Path(__file__).with_name("ui.html")
 MAX_UPLOAD_BYTES = int(os.environ.get("ECOPULSE_MAX_UPLOAD_BYTES", 10 * 1024 * 1024))
+MAX_IMAGE_PIXELS = int(os.environ.get("ECOPULSE_MAX_IMAGE_PIXELS", 40_000_000))
 INFERENCE_SECONDS = Histogram("ecopulse_inference_duration_seconds", "YOLO inference duration", ["model"])
 DETECTIONS_TOTAL = Counter("ecopulse_detections_total", "Detections produced by class", ["model", "class_name"])
 SERVED_MODEL_VERSION = Gauge(
@@ -114,10 +125,11 @@ def _refresh_real_drift_report() -> None:
             return
 
 
-@app.on_event("startup")
 def _refresh_drift_report_on_startup() -> None:
     """Replace stale bundled reports with current persisted-data status on boot."""
     global _DRIFT_REFRESH_PENDING
+    if os.environ.get("ECOPULSE_DISABLE_STARTUP_DRIFT_REFRESH", "").lower() in {"1", "true", "yes"}:
+        return
     with _DRIFT_REFRESH_LOCK:
         if _DRIFT_REFRESH_PENDING:
             return
@@ -268,9 +280,14 @@ async def predict(
 
     if extension not in allowed_extensions:
         raise HTTPException(
-            status_code=400,
+            status_code=415,
             detail="Unsupported image format. Allowed: .jpg, .jpeg, .png, .bmp, .webp",
         )
+    allowed_mime_types = {
+        "image/jpeg", "image/png", "image/bmp", "image/webp", "application/octet-stream",
+    }
+    if file.content_type and file.content_type.lower() not in allowed_mime_types:
+        raise HTTPException(status_code=415, detail="Unsupported image content type.")
 
     # Validate GPS coordinates
     if (latitude is None) != (longitude is None):
@@ -333,8 +350,15 @@ async def predict(
         try:
             with Image.open(io.BytesIO(contents)) as image:
                 image_width, image_height = image.size
+                if image_width < 1 or image_height < 1 or image_width * image_height > MAX_IMAGE_PIXELS:
+                    raise HTTPException(
+                        status_code=413,
+                        detail=f"Image dimensions exceed the {MAX_IMAGE_PIXELS}-pixel processing limit.",
+                    )
                 image.verify()
-        except (UnidentifiedImageError, OSError) as exc:
+        except HTTPException:
+            raise
+        except (UnidentifiedImageError, OSError, ImportError) as exc:
             raise HTTPException(status_code=400, detail="Uploaded file is not a valid image.") from exc
 
         # Save temporary image
@@ -347,10 +371,10 @@ async def predict(
 
         # Run inference
         with INFERENCE_SECONDS.labels(model_name).time():
-            result = predict_image(
+            result = await run_in_threadpool(predict_image,
                 temporary_path,
-                confidence=confidence,
-                checkpoint_path=checkpoint_path,
+                confidence,
+                checkpoint_path,
             )
         for prediction in result["predictions"]:
             DETECTIONS_TOTAL.labels(model_name, prediction["class_name"]).inc()
@@ -394,7 +418,7 @@ async def predict(
             log_observation(result, model_name, image_width, image_height, registered)
             if _schedule_drift_refresh():
                 background_tasks.add_task(_refresh_real_drift_report)
-        except OSError as exc:
+        except Exception as exc:
             print(f"Warning: could not persist drift observation: {exc}")
 
         result["uploaded_filename"] = file.filename
@@ -413,9 +437,10 @@ async def predict(
         raise
 
     except Exception as exc:
+        print(f"Prediction request failed: {exc}")
         raise HTTPException(
             status_code=500,
-            detail=str(exc),
+            detail="Prediction failed because of an internal server error.",
         )
 
     finally:

@@ -6,7 +6,7 @@ dataset:
   labels_dir: "artifacts/datasets/processed/labels"
 
   # External storage references (keep for archival purposes)
-  external_images_archive: "G:/My Drive/datasets/Ai_Waste_Campaign/images.zip"
+  external_images_archive: "${WASTE_IMAGES_ZIP}"
   external_annotations_archive: "annotations.zip"
   annotation_prefix: "annotations/10_class_splits/"
 

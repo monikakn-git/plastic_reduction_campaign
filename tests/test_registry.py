@@ -16,7 +16,9 @@ def test_mlflow_registry_registers_only_passed_checkpoint(tmp_path, monkeypatch)
     risk.write_text(json.dumps({
         "testmodel": {"checkpoint": str(checkpoint), "passed": True, "verdict": "APPROVED_FOR_PRODUCTION"}
     }), encoding="utf-8")
-    monkeypatch.setenv("MLFLOW_TRACKING_URI", f"sqlite:///{(tmp_path / 'registry.db').as_posix()}")
+    # An in-memory store avoids Windows file-lock failures during temporary
+    # directory cleanup while still exercising the complete registry workflow.
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", "sqlite:///:memory:")
 
     version = register(checkpoint, evaluation, risk, "testmodel", promote=True)
     selected = resolve_model("testmodel")

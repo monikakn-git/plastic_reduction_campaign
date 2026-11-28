@@ -20,4 +20,5 @@ output:
 
 tracking:
   enabled: true
+  fallback_to_local: true
   experiment_name: ecopulse-waste-detection

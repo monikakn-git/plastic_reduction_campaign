@@ -1,5 +1,6 @@
 
 from pathlib import Path
+import os
 import json
 import math
 import zipfile
@@ -8,11 +9,9 @@ import zipfile
 # Configuration
 # --------------------------------------------------
 
-DATA_ROOT = Path(
-    r"G:\My Drive\datasets\Ai_Waste_Campaign"
-)
-
-ANNOTATIONS_ZIP = DATA_ROOT / "annotations.zip"
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DATA_ROOT = Path(os.environ.get("WASTE_DATA_DIR", PROJECT_ROOT / "data"))
+ANNOTATIONS_ZIP = Path(os.environ.get("WASTE_ANNOTATIONS_ZIP", DATA_ROOT / "annotations.zip"))
 SPLIT_DIRECTORY = "annotations/4_class_splits"
 
 EXPECTED_IMAGES = {

@@ -1,3 +1,4 @@
+# syntax=docker/dockerfile:1.7
 FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -7,15 +8,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 COPY requirements-mlflow.txt ./
-RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir -r requirements-mlflow.txt && \
-    apt-get update && apt-get install -y --no-install-recommends gosu && \
+RUN apt-get update && apt-get install -y --no-install-recommends gosu && \
     rm -rf /var/lib/apt/lists/*
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install --upgrade pip && pip install -r requirements-mlflow.txt
 
 COPY scripts/start_mlflow.sh ./scripts/start_mlflow.sh
 COPY configs/mlflow_auth.ini ./config/mlflow_auth.ini
-RUN python -c "from pathlib import Path; p=Path('scripts/start_mlflow.sh'); b=p.read_bytes(); p.write_bytes(b.replace(b'\\r\\n', b'\\n').replace(b'\\r', b'\\n'))" && \
-    sh -n scripts/start_mlflow.sh
 RUN useradd --create-home --uid 1000 mlflow && \
     mkdir -p /var/data/mlartifacts && \
     chown -R mlflow:mlflow /app /var/data

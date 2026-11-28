@@ -13,8 +13,7 @@ Ai_Waste_Campaign/
             val/
             test/
 
-Outputs are written to:
-D:/mlops/artifacts/feature_engineering/
+Outputs are written to the project artifacts/features directory by default.
 """
 
 from __future__ import annotations
@@ -40,12 +39,10 @@ import os
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 LOCAL_PROCESSED = PROJECT_ROOT / "artifacts" / "datasets" / "processed"
-DRIVE_PROCESSED = Path(r"G:\My Drive\datasets\Ai_Waste_Campaign\processed")
-
 DATASET_ROOT = (
     Path(os.environ["WASTE_DATASET_ROOT"])
     if "WASTE_DATASET_ROOT" in os.environ
-    else (LOCAL_PROCESSED if LOCAL_PROCESSED.is_dir() else DRIVE_PROCESSED)
+    else LOCAL_PROCESSED
 )
 
 DATA_YAML = DATASET_ROOT / "data.yaml"

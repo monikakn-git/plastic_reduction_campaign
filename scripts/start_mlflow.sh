@@ -2,8 +2,8 @@
 set -eu
 
 : "${MLFLOW_TRACKING_USERNAME:=admin}"
-: "${MLFLOW_TRACKING_PASSWORD:?Set MLFLOW_TRACKING_PASSWORD in the shared Render environment group}"
-: "${MLFLOW_FLASK_SERVER_SECRET_KEY:?Render must generate MLFLOW_FLASK_SERVER_SECRET_KEY}"
+: "${MLFLOW_TRACKING_PASSWORD:?Set MLFLOW_TRACKING_PASSWORD before starting MLflow}"
+: "${MLFLOW_FLASK_SERVER_SECRET_KEY:?Set MLFLOW_FLASK_SERVER_SECRET_KEY before starting MLflow}"
 : "${MLFLOW_BACKEND_STORE_URI:=sqlite:////var/data/mlflow.db}"
 : "${MLFLOW_ARTIFACTS_DESTINATION:=/var/data/mlartifacts}"
 
@@ -13,7 +13,7 @@ mkdir -p "$MLFLOW_ARTIFACTS_DESTINATION"
 chown mlflow:mlflow /var/data "$MLFLOW_ARTIFACTS_DESTINATION"
 
 # Accept the public Render host and Render's private service hostname for API-to-MLflow traffic.
-allowed_hosts="${RENDER_EXTERNAL_HOSTNAME:-localhost},plastic-reduction-mlflow-*:*,localhost:*,127.0.0.1:*"
+allowed_hosts="${RENDER_EXTERNAL_HOSTNAME:-localhost},localhost:*,localhost:5001,127.0.0.1:*,mlflow:5000,ecopulse-mlflow:5000,plastic-reduction-mlflow-*:*"
 exec gosu mlflow:mlflow mlflow server \
   --host 0.0.0.0 \
   --port "${PORT:-5000}" \

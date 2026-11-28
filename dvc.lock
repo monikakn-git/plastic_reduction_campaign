@@ -1,0 +1,63 @@
+schema: '2.0'
+stages:
+  validate_dataset:
+    cmd: python src/data/validate_yolo_dataset.py
+    deps:
+    - path: artifacts/datasets/processed/data.yaml
+      hash: md5
+      md5: 6de7f0dbaa7de318e44295c30392eb30
+      size: 229
+    - path: src/data/validate_yolo_dataset.py
+      hash: md5
+      md5: b58ddf636163b71a157998098908c3fe
+      size: 7029
+  evaluate_yolo11n:
+    cmd: python src/models/evaluate.py --checkpoint
+      artifacts/checkpoints/yolo11n_best.pt --split test --no-mlflow
+    deps:
+    - path: artifacts/checkpoints/yolo11n_best.pt
+      hash: md5
+      md5: e9a93cbafd0e0cd5aad006f1adeee8f9
+      size: 5506714
+    - path: artifacts/datasets/processed/data.yaml
+      hash: md5
+      md5: 6de7f0dbaa7de318e44295c30392eb30
+      size: 229
+    - path: src/models/evaluate.py
+      hash: md5
+      md5: 6332d8f7194b8379f1b4045ca4893b0e
+      size: 26745
+    outs:
+    - path: reports/yolo11n_best_test_evaluation.json
+      hash: md5
+      md5: 3fe638e3998d02f72dcf89d6ea58660b
+      size: 1011
+    - path: reports/yolo11n_best_test_evaluation.md
+      hash: md5
+      md5: ffab564c4db6e3df926f9e726346c970
+      size: 836
+  evaluate_yolov8n:
+    cmd: python src/models/evaluate.py --checkpoint
+      artifacts/checkpoints/yolov8n_best.pt --split test --no-mlflow
+    deps:
+    - path: artifacts/checkpoints/yolov8n_best.pt
+      hash: md5
+      md5: 6f6b88dcf9e8c390b643bc8350555719
+      size: 6505834
+    - path: artifacts/datasets/processed/data.yaml
+      hash: md5
+      md5: 6de7f0dbaa7de318e44295c30392eb30
+      size: 229
+    - path: src/models/evaluate.py
+      hash: md5
+      md5: 6332d8f7194b8379f1b4045ca4893b0e
+      size: 26745
+    outs:
+    - path: reports/yolov8n_best_test_evaluation.json
+      hash: md5
+      md5: a8fb26c9dab3536e797d9f1f05ee59f5
+      size: 1010
+    - path: reports/yolov8n_best_test_evaluation.md
+      hash: md5
+      md5: 343ccaba3c2460d23a9502d5cc2354c4
+      size: 834

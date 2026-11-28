@@ -4,9 +4,8 @@ import os
 import shutil
 import zipfile
 
-DATA_ROOT = Path(
-    os.environ.get("WASTE_DATA_DIR", r"D:\datasets\Ai_Waste_Campaign")
-)
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DATA_ROOT = Path(os.environ.get("WASTE_DATA_DIR", PROJECT_ROOT / "data"))
 
 ANNOTATIONS_ZIP = Path(
     os.environ.get("WASTE_ANNOTATIONS_ZIP", str(DATA_ROOT / "annotations.zip"))

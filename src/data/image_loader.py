@@ -1,12 +1,14 @@
 
 from pathlib import Path
+import os
 import json
 import zipfile
 from functools import lru_cache
 
-DATA_ROOT = Path(r"G:\My Drive\datasets\Ai_Waste_Campaign")
-IMAGES_ZIP = DATA_ROOT / "images.zip"
-ANNOTATIONS_ZIP = DATA_ROOT / "annotations.zip"
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+DATA_ROOT = Path(os.environ.get("WASTE_DATA_DIR", PROJECT_ROOT / "data"))
+IMAGES_ZIP = Path(os.environ.get("WASTE_IMAGES_ZIP", DATA_ROOT / "images.zip"))
+ANNOTATIONS_ZIP = Path(os.environ.get("WASTE_ANNOTATIONS_ZIP", DATA_ROOT / "annotations.zip"))
 ANNOTATION_DIR = "annotations/4_class_splits"
 
 

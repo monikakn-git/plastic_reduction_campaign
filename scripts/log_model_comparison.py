@@ -3,14 +3,15 @@ from pathlib import Path
 import mlflow
 import pandas as pd
 import yaml
+import os
 
 
 # ---------------------------------------------------------------------
 # Project configuration
 # ---------------------------------------------------------------------
-PROJECT_DIR = Path(r"D:\mlops")
-DATASET_DIR = Path(r"G:\My Drive\datasets\Ai_Waste_Campaign")
-TRACKING_DB = PROJECT_DIR / "mlflow.db"
+PROJECT_DIR = Path(__file__).resolve().parents[1]
+YOLO_RUNS_DIR = Path(os.environ.get("ECOPULSE_YOLO_RUNS_DIR", PROJECT_DIR / "runs" / "detect"))
+TRACKING_DB = Path(os.environ.get("MLFLOW_SQLITE_PATH", PROJECT_DIR / "mlflow.db"))
 
 EXPERIMENT_NAME = "ecopulse-model-comparison"
 
@@ -20,18 +21,18 @@ MODELS = [
     {
         "name": "YOLOv8n",
         "run_name": "YOLOv8n-baseline-comparison",
-        "run_dir": DATASET_DIR / "yolo_runs" / "yolov8n_baseline",
+        "run_dir": YOLO_RUNS_DIR / "yolov8n_baseline",
         "checkpoint": (
-            DATASET_DIR / "yolo_runs" / "yolov8n_baseline"
+            YOLO_RUNS_DIR / "yolov8n_baseline"
             / "weights" / "best.pt"
         ),
     },
     {
         "name": "YOLO11n",
         "run_name": "YOLO11n-waste-detection-comparison",
-        "run_dir": DATASET_DIR / "yolo_runs" / "yolo11n_waste_detection",
+        "run_dir": YOLO_RUNS_DIR / "yolo11n_waste_detection",
         "checkpoint": (
-            DATASET_DIR / "yolo_runs" / "yolo11n_waste_detection"
+            YOLO_RUNS_DIR / "yolo11n_waste_detection"
             / "weights" / "best.pt"
         ),
     },
