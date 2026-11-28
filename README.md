@@ -57,7 +57,7 @@ EcoPulse AI /
 
 ## 2. Dataset Overview
 
-- **Location:** `artifacts/datasets/processed/`
+- **Version 1:** `artifacts/datasets/processed/` (retained unchanged in DVC)
 - **Total Images:** 13,064
   - **Train:** 9,798 images (9,798 labels)
   - **Val:** 1,960 images (1,960 labels)
@@ -74,6 +74,10 @@ EcoPulse AI /
   - `7: rope`
   - `8: sachet`
   - `9: straw`
+
+### YOLO26s version 1 candidate
+
+YOLO26s is configured as an experimental candidate on the original 10-class version 1 dataset. It writes to its own run directory and does not overwrite the existing YOLO11n or YOLOv8n checkpoints. Train it with `python -m src.models.train --config configs/train_yolo26s_v1.yaml`. After the candidate checkpoint is created at `runs/detect/ecopulse_v1_yolo26s/weights/best.pt`, the local UI exposes it as an experimental model option. Keep YOLO11n as the default and production baseline until the candidate is evaluated on the version 1 held-out test split.
 
 ---
 
@@ -250,9 +254,9 @@ The detection UI is at the API service root URL. It fetches `/api` on load and s
 
 ### Jenkins CI/CD
 
-The root `Jenkinsfile` targets a Windows Jenkins agent. It runs lint/syntax checks, validates the Prometheus and Grafana configuration, runs the full pytest suite, retrieves missing release inputs on `master` (DVC dataset plus SHA-256-verified checkpoint), validates the dataset, runs evaluation and model risk gates, builds the API Docker image, and deploys the API only after those gates pass. It waits for API health and archives test/evaluation/risk/drift reports. Post Actions remove the temporary Python environment and the uniquely tagged local validation image. Non-release branches may lack DVC/model artifacts; those validation stages are explicitly marked not applicable there. A `master` release fails if required inputs or gates are missing or fail. Render auto-deploy is disabled so pushes deploy only after Jenkins gates pass. The Docker build stage validates the image locally; Render rebuilds the source commit for deployment. MLflow is not a Jenkins/Render deployment dependency in this free-tier setup; experiment tracking and model registry use the local Compose service.
+The root `Jenkinsfile` targets a Windows Jenkins agent. It runs lint/syntax checks, validates monitoring configuration, runs tests, retrieves the version 1 DVC dataset and a SHA-256-verified production checkpoint, validates and evaluates the baseline dataset/model, builds the API Docker image, and deploys only after gates pass. The YOLO26s version 1 candidate remains a separate experiment and does not replace production until it passes model evaluation and review. Render auto-deploy is disabled so Jenkins gates control production deployment. MLflow tracking and registry use the local Compose service.
 
-Configure a Windows Jenkins agent with Git, Python 3.11 or newer, Docker Desktop in Linux-container mode, `curl.exe`, and the Jenkins Pipeline, Credentials Binding, JUnit, and PowerShell plugins. DVC must have access to the configured remote; put provider credentials in Jenkins credentials/environment bindings, never in the repository. Create a Render API deploy hook and add it as a **Secret text** credential with ID `render-api-deploy-hook`. Add the full HTTPS API `/health` endpoint as a **Secret text** credential with ID `render-api-health-url`. Connect GitHub push/branch events to a Jenkins Multibranch Pipeline so changes trigger builds. No MLflow credentials or paid Render service are required. MLflow model promotion remains a local operation against the Compose tracking server; review the candidate evidence before moving the alias.
+Configure the Windows Jenkins agent with Git, the Python 3.14 launcher (`py -3.14`), Docker Desktop in Linux-container mode, `curl.exe`, and the Jenkins Pipeline, Credentials Binding, JUnit, and PowerShell plugins. The Jenkinsfile keeps its Python virtual environment and pip/DVC caches under `D:\mlops\.cache\jenkins` and reuses them across builds. Set Jenkins' workspace root to a drive with at least 20 GB free (prefer `D:\jenkins-workspace`) because the DVC dataset is about 10 GB; the pipeline checks free space before it downloads assets. DVC must have access to the configured remote; put provider credentials in Jenkins credentials/environment bindings, never in the repository. For GitHub branch indexing, configure a GitHub token/app credential in the Multibranch branch source rather than anonymous API access, which can be rate-limited. Create a Render API deploy hook and add it as a **Secret text** credential with ID `render-api-deploy-hook`. The public health URL is configured in the Jenkinsfile; only the deploy hook needs a Jenkins secret. The Jenkinsfile checks the release hook early, validates DVC/model inputs, runs tests and quality gates, builds and smoke-tests the Docker container, deploys only on `master`, then waits for Render health. No MLflow credentials or paid Render service are required. MLflow model promotion remains a local operation against the Compose tracking server; review candidate evidence before moving the alias.
 
 ---
 

@@ -208,7 +208,7 @@ def get_split_images(
     )
 
     if not base_path.is_absolute():
-        base_path = data_yaml.parent / base_path
+        base_path = PROJECT_ROOT / base_path
 
     split_value = config.get(split)
 
@@ -770,6 +770,7 @@ def evaluate_model(
     min_map50: float = 0.20,
     max_latency_ms: float = 500.0,
     device: str | int | None = None,
+    batch_size: int = 2,
     log_mlflow: bool = True,
 ) -> dict[str, Any]:
     """
@@ -822,6 +823,7 @@ def evaluate_model(
     validation_args = {
         "data": str(data_yaml),
         "split": split,
+        "batch": batch_size,
         "verbose": False,
         "plots": True,
     }
@@ -1032,6 +1034,13 @@ def main() -> int:
     )
 
     parser.add_argument(
+        "--batch",
+        type=int,
+        default=2,
+        help="Validation batch size (use 1 or 2 on small GPUs)",
+    )
+
+    parser.add_argument(
         "--no-mlflow",
         action="store_true",
         help="Skip MLflow logging",
@@ -1046,6 +1055,7 @@ def main() -> int:
         min_map50=args.min_map50,
         max_latency_ms=args.max_latency,
         device=args.device,
+        batch_size=args.batch,
         log_mlflow=not args.no_mlflow,
     )
 

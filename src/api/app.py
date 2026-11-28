@@ -15,11 +15,18 @@ from prometheus_fastapi_instrumentator import Instrumentator
 
 from src.campaigns.decision_support import (
     assess_detections,
+    default_category_coverage_thresholds,
     default_category_thresholds,
     default_thresholds,
 )
 from src.campaigns.openrouter import enrich_assessment
-from src.models.predict import DEFAULT_CHECKPOINTS, get_checkpoint_path, load_model, predict_image
+from src.models.predict import (
+    DEFAULT_CHECKPOINTS,
+    get_checkpoint_path,
+    load_model,
+    predict_image,
+    refresh_candidate_checkpoints,
+)
 from src.monitoring.observations import log_observation
 from src.monitoring.metrics import MLOpsReportCollector
 from src.tracking.mlflow_utils import log_prediction
@@ -27,7 +34,7 @@ from src.tracking.mlflow_utils import log_prediction
 
 app = FastAPI(
     title="EcoPulse AI Waste Detection API",
-    description="Waste detection using trained YOLO11n and YOLOv8n models",
+    description="Waste detection using YOLO11n and YOLOv8n baselines, with an optional local YOLO26s version 1 candidate",
     version="1.0.0",
 )
 UI_FILE = Path(__file__).with_name("ui.html")
@@ -77,6 +84,7 @@ def _registered_model_for_serving(model_name: str) -> dict | None:
 
 @app.get("/api")
 def home():
+    refresh_candidate_checkpoints()
     available_models = [
         model_name
         for model_name, checkpoint in DEFAULT_CHECKPOINTS.items()
@@ -98,6 +106,7 @@ def decision_support_config():
     return {
         "severity_thresholds": default_thresholds(),
         "category_thresholds": default_category_thresholds(),
+        "category_coverage_thresholds_percent": default_category_coverage_thresholds(),
         "alert_levels": ["high", "critical"],
     }
 
@@ -117,6 +126,7 @@ def user_interface():
 @app.get("/health")
 def health():
     try:
+        refresh_candidate_checkpoints()
         active_checkpoint = get_checkpoint_path()
         registered = _registered_model_for_serving("yolo11n")
         if registered:
@@ -154,10 +164,13 @@ async def predict(
     pile_medium_threshold: Optional[int] = Query(default=None, ge=1, le=10000),
     pile_high_threshold: Optional[int] = Query(default=None, ge=1, le=10000),
     pile_critical_threshold: Optional[int] = Query(default=None, ge=1, le=10000),
+    pile_coverage_medium_percent: Optional[int] = Query(default=None, ge=1, le=100),
+    pile_coverage_high_percent: Optional[int] = Query(default=None, ge=1, le=100),
+    pile_coverage_critical_percent: Optional[int] = Query(default=None, ge=1, le=100),
     prior_site_inspections: int = Query(default=0, ge=0, le=10000),
     model_name: str = Query(
         default="yolo11n",
-        description="Model family to run ('yolo11n' or 'yolov8n')",
+        description="Model key: yolo11n, yolov8n, or yolo26s_v1 when its candidate checkpoint is available",
     ),
 ):
     # Validate confidence
@@ -212,11 +225,18 @@ async def predict(
                 detail="Invalid GPS coordinates.",
             )
 
+    refresh_candidate_checkpoints()
     if model_name not in DEFAULT_CHECKPOINTS:
         raise HTTPException(status_code=400, detail=f"Unknown model_name '{model_name}'.")
 
     try:
-        registered = _registered_model_for_serving(model_name)
+        # The experimental local checkpoint must be tested as trained; do not
+        # silently substitute a registered version with the same model key.
+        registered = (
+            None
+            if model_name == "yolo26s_v1"
+            else _registered_model_for_serving(model_name)
+        )
     except (ValueError, FileNotFoundError) as exc:
         raise HTTPException(status_code=503, detail=f"Model registry unavailable: {exc}") from exc
     checkpoint_path = Path(registered["path"]) if registered else get_checkpoint_path(model_name)
@@ -286,6 +306,13 @@ async def predict(
                 result["predictions"], medium_threshold, high_threshold, critical_threshold,
                 {"pile": dict(zip(("medium", "high", "critical"), selected_pile))},
                 prior_site_inspections,
+                image_width,
+                image_height,
+                {"pile": {
+                    "medium": pile_coverage_medium_percent if pile_coverage_medium_percent is not None else default_category_coverage_thresholds().get("pile", {}).get("medium", 10),
+                    "high": pile_coverage_high_percent if pile_coverage_high_percent is not None else default_category_coverage_thresholds().get("pile", {}).get("high", 25),
+                    "critical": pile_coverage_critical_percent if pile_coverage_critical_percent is not None else default_category_coverage_thresholds().get("pile", {}).get("critical", 45),
+                }},
             )
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc

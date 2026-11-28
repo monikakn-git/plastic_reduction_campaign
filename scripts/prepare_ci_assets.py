@@ -13,8 +13,11 @@ from urllib.request import urlopen
 import yaml
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-DATASET_POINTER = PROJECT_ROOT / "artifacts" / "datasets" / "processed.dvc"
-DATASET_CONFIG = PROJECT_ROOT / "artifacts" / "datasets" / "processed" / "data.yaml"
+DATASET_ROOT = PROJECT_ROOT / "artifacts" / "datasets"
+DATASET_POINTERS = [
+    (DATASET_ROOT / "processed.dvc", DATASET_ROOT / "processed"),
+]
+DATASET_CONFIG = DATASET_ROOT / "processed" / "data.yaml"
 MODEL_PATH = PROJECT_ROOT / "artifacts" / "checkpoints" / "yolo11n_best.pt"
 
 
@@ -52,38 +55,82 @@ def _fetch_model(url: str, expected_sha256: str) -> None:
 
 
 def _dataset_splits_ready() -> bool:
-    """Check for actual image and label files, not just stale empty folders."""
-    dataset_root = PROJECT_ROOT / "artifacts" / "datasets" / "processed"
+    """Check every image/label root referenced by the production baseline YAML."""
+    if not DATASET_CONFIG.is_file():
+        return False
+    dataset = yaml.safe_load(DATASET_CONFIG.read_text(encoding="utf-8")) or {}
+    configured_base = Path(dataset.get("path") or DATASET_CONFIG.parent)
+    if not configured_base.is_absolute():
+        configured_base = PROJECT_ROOT / configured_base
+    try:
+        configured_base.relative_to(PROJECT_ROOT)
+    except ValueError:
+        # The tracked DVC YAML can contain the path from the developer's
+        # machine. In Jenkins, interpret its relative split paths from the
+        # checked-out dataset folder instead.
+        configured_base = DATASET_CONFIG.parent
+    configured_base = configured_base.resolve()
     image_suffixes = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff"}
+    for split in ("train", "val", "test"):
+        split_value = dataset.get(split)
+        split_paths = split_value if isinstance(split_value, list) else [split_value]
+        if not split_value:
+            return False
+        for value in split_paths:
+            images_dir = Path(value)
+            if not images_dir.is_absolute():
+                images_dir = configured_base / images_dir
+            parts = list(images_dir.parts)
+            if "images" not in parts:
+                return False
+            parts[parts.index("images")] = "labels"
+            labels_dir = Path(*parts)
+            if not images_dir.is_dir() or not labels_dir.is_dir():
+                return False
+            if not any(path.is_file() and path.suffix.lower() in image_suffixes for path in images_dir.iterdir()):
+                return False
+            if not any(path.is_file() and path.suffix.lower() == ".txt" for path in labels_dir.iterdir()):
+                return False
+    return True
+
+
+def _single_dataset_splits_ready(dataset_root: Path) -> bool:
+    """Avoid re-pulling the dataset when its split directories are already present."""
+    image_suffixes = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff"}
+    if not (dataset_root / "data.yaml").is_file():
+        return False
     for split in ("train", "val", "test"):
         images_dir = dataset_root / "images" / split
         labels_dir = dataset_root / "labels" / split
         if not images_dir.is_dir() or not labels_dir.is_dir():
             return False
-        if not any(path.is_file() and path.suffix.lower() in image_suffixes for path in images_dir.iterdir()):
+        if not any(p.is_file() and p.suffix.lower() in image_suffixes for p in images_dir.iterdir()):
             return False
-        if not any(path.is_file() and path.suffix.lower() == ".txt" for path in labels_dir.iterdir()):
+        if not any(p.is_file() and p.suffix.lower() == ".txt" for p in labels_dir.iterdir()):
             return False
     return True
 
 
 def prepare() -> None:
     if not DATASET_CONFIG.is_file() or not _dataset_splits_ready():
-        if not DATASET_POINTER.is_file():
-            raise FileNotFoundError(f"DVC dataset pointer is missing: {DATASET_POINTER}")
-        print("Dataset files are missing; fetching the DVC-tracked processed dataset.", flush=True)
-        subprocess.run(
-            [sys.executable, "-m", "dvc", "pull", "--force", str(DATASET_POINTER.relative_to(PROJECT_ROOT))],
-            cwd=PROJECT_ROOT,
-            check=True,
-        )
+        missing_pointers = [pointer for pointer, _ in DATASET_POINTERS if not pointer.is_file()]
+        if missing_pointers:
+            raise FileNotFoundError("DVC dataset pointer(s) missing: " + ", ".join(map(str, missing_pointers)))
+        print("Dataset files are missing; fetching the version 1 production baseline from DVC.", flush=True)
+        for pointer, target_root in DATASET_POINTERS:
+            if _single_dataset_splits_ready(target_root):
+                continue
+            subprocess.run(
+                [sys.executable, "-m", "dvc", "pull", "--force", str(pointer.relative_to(PROJECT_ROOT))],
+                cwd=PROJECT_ROOT,
+                check=True,
+            )
     if not _dataset_splits_ready():
         raise FileNotFoundError(
-            "The DVC dataset is still incomplete; expected images and labels in train, val, and test splits."
+            "The production DVC dataset is incomplete; expected images and labels in train, val, and test splits."
         )
     if DATASET_CONFIG.is_file():
-        # The checked-in DVC dataset YAML may contain a developer-machine path.
-        # Rebase it to this Jenkins workspace so all split paths resolve here.
+        # Rebase relative split paths to the current workspace's processed folder.
         dataset_config = yaml.safe_load(DATASET_CONFIG.read_text(encoding="utf-8"))
         dataset_config["path"] = str(DATASET_CONFIG.parent.resolve())
         DATASET_CONFIG.write_text(yaml.safe_dump(dataset_config, sort_keys=False), encoding="utf-8")

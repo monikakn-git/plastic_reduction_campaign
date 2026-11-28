@@ -1,0 +1,26 @@
+model:
+  # Experimental candidate trained on the original 10-class version 1 dataset.
+  # Production YOLO11n and YOLOv8n checkpoints remain separate and unchanged.
+  name: yolo26s.pt
+
+dataset:
+  path: artifacts/datasets/processed/data.yaml
+
+training:
+  epochs: 10
+  image_size: 640
+  batch_size: 2
+  device: "0"
+  workers: 0
+  patience: 10
+  pretrained: true
+  seed: 42
+
+output:
+  project: runs/detect
+  name: ecopulse_v1_yolo26s
+  exist_ok: true
+
+tracking:
+  enabled: true
+  experiment_name: ecopulse-v1-yolo26s-candidate

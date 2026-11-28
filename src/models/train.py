@@ -48,7 +48,9 @@ def train_model(
     model_name = config.get("model", {}).get("name", "yolov8n.yaml")
     data_path = Path(
         data_yaml_path
-        or os.environ.get("WASTE_DATA_YAML", str(DEFAULT_DATA_YAML))
+        or os.environ.get("WASTE_DATA_YAML")
+        or config.get("dataset", {}).get("path", DEFAULT_DATA_YAML)
+        or DEFAULT_DATA_YAML
     )
 
     if not data_path.is_file():
@@ -79,10 +81,13 @@ def train_model(
         "device": device_val,
         "workers": int(training_cfg.get("workers", 0)),
         "seed": int(training_cfg.get("seed", 42)),
+        "patience": int(training_cfg.get("patience", 10)),
         "project": str(output_dir),
         "name": run_name,
         "exist_ok": True,
-        "pretrained": False,
+        # The caller loaded a checkpoint (not a YAML architecture); preserve
+        # those weights when the trainer initializes the model.
+        "pretrained": bool(training_cfg.get("pretrained", True)),
         "plots": True,
     }
 

@@ -8,6 +8,11 @@ severity_thresholds:
       medium: 5
       high: 10
       critical: 20
+  category_coverage_thresholds_percent:
+    pile:
+      medium: 10
+      high: 25
+      critical: 45
 
 # This is an explanatory rule base. These are potential concerns, not confirmed harms.
 impacts:

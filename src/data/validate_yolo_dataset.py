@@ -63,22 +63,45 @@ def validate_data_yaml(dataset_dir: Path) -> dict:
 
 def validate_split(split: str, root_dir: Path | None = None) -> dict:
     dataset_dir = root_dir or YOLO_ROOT
-    images_dir = dataset_dir / "images" / split
-    labels_dir = dataset_dir / "labels" / split
+    yaml_info = validate_data_yaml(dataset_dir)
+    config = yaml_info["raw_config"]
+    yaml_path = Path(yaml_info["yaml_path"])
+    base_path = Path(config.get("path") or yaml_path.parent)
+    if not base_path.is_absolute():
+        base_path = PROJECT_ROOT / base_path
+    split_values = config.get(split)
+    split_paths = split_values if isinstance(split_values, list) else [split_values]
+    if not split_values:
+        raise ValueError(f"Dataset YAML is missing the '{split}' entry.")
 
-    if not images_dir.is_dir() or not labels_dir.is_dir():
-        raise FileNotFoundError(f"Missing image or label directory for {split} at {dataset_dir}")
-
-    images = {
-        path.stem: path for path in images_dir.iterdir()
-        if path.is_file() and path.suffix.lower() in {
-            ".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff"
+    images = {}
+    labels = {}
+    for split_value in split_paths:
+        images_dir = Path(split_value)
+        if not images_dir.is_absolute():
+            images_dir = base_path / images_dir
+        path_parts = list(images_dir.parts)
+        if "images" not in path_parts:
+            raise ValueError(f"Split path must include an 'images' directory: {images_dir}")
+        path_parts[path_parts.index("images")] = "labels"
+        labels_dir = Path(*path_parts)
+        if not images_dir.is_dir() or not labels_dir.is_dir():
+            raise FileNotFoundError(f"Missing image or label directory for {split}: {images_dir}, {labels_dir}")
+        split_images = {
+            path.stem: path for path in images_dir.iterdir()
+            if path.is_file() and path.suffix.lower() in {
+                ".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff"
+            }
         }
-    }
-    labels = {
-        path.stem: path for path in labels_dir.iterdir()
-        if path.is_file() and path.suffix.lower() == ".txt"
-    }
+        split_labels = {
+            path.stem: path for path in labels_dir.iterdir()
+            if path.is_file() and path.suffix.lower() == ".txt"
+        }
+        duplicates = set(images).intersection(split_images)
+        if duplicates:
+            raise ValueError(f"Duplicate image stems across dataset roots in {split}: {sorted(duplicates)[:5]}")
+        images.update(split_images)
+        labels.update(split_labels)
 
     errors = []
     empty_labels = 0

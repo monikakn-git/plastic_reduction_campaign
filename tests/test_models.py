@@ -21,8 +21,11 @@ class TestModels(unittest.TestCase):
         for name, path in DEFAULT_CHECKPOINTS.items():
             model = load_model(path)
             self.assertIsNotNone(model)
-            self.assertEqual(len(model.names), 10)
-            self.assertIn(detect_model_name(path), ("YOLO11n", "YOLOv8n"))
+            expected_classes = 10
+            self.assertEqual(len(model.names), expected_classes)
+            self.assertIn(detect_model_name(path), (
+                "YOLO11n", "YOLOv8n", "YOLO26s · version 1 dataset (experimental)"
+            ))
 
     def test_inference_on_sample_image(self):
         test_images = list(TEST_IMAGES_DIR.glob("*.jpg"))
@@ -35,7 +38,9 @@ class TestModels(unittest.TestCase):
             self.assertIn("predictions", res)
             self.assertIn("total_detections", res)
             self.assertEqual(res["total_detections"], len(res["predictions"]))
-            self.assertIn(res["model"], ("YOLO11n", "YOLOv8n"))
+            self.assertIn(res["model"], (
+                "YOLO11n", "YOLOv8n", "YOLO26s · version 1 dataset (experimental)"
+            ))
 
 
 if __name__ == "__main__":

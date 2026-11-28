@@ -4,31 +4,94 @@ pipeline {
     options {
         timestamps()
         disableConcurrentBuilds()
+        timeout(time: 4, unit: 'HOURS')
     }
 
     environment {
-        CI_VENV = '.venv-ci'
+        // Keep the heavyweight Python environment and pip wheel cache off C:.
+        CI_CACHE_DIR = 'D:\\mlops\\.cache\\jenkins\\ecopulse'
+        CI_VENV = 'D:\\mlops\\.cache\\jenkins\\ecopulse\\venv-py314'
+        PIP_CACHE_DIR = 'D:\\mlops\\.cache\\jenkins\\pip'
+        RENDER_API_HEALTH_URL = 'https://plastic-reduction-campaign-2.onrender.com/health'
         PYTHONUTF8 = '1'
         PYTHONDONTWRITEBYTECODE = '1'
     }
 
     stages {
+        stage('Agent preflight') {
+            steps {
+                powershell '''
+                    $ErrorActionPreference = 'Stop'
+                    if (-not (Get-Command py -ErrorAction SilentlyContinue)) { throw 'Install the Windows Python Launcher and Python 3.14 on the Jenkins agent.' }
+                    py -3.14 --version
+                    if ($LASTEXITCODE -ne 0) { throw 'Python 3.14 is required; the project dependencies are tested with Python 3.14.' }
+                    if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { throw 'Docker CLI is missing on the Jenkins agent.' }
+                    docker version
+                    if ($LASTEXITCODE -ne 0) { throw 'Docker Desktop must be running and reachable by the Jenkins service account.' }
+                    $dockerOs = docker info --format '{{.OSType}}'
+                    if ($LASTEXITCODE -ne 0 -or $dockerOs -ne 'linux') { throw 'Docker Desktop must be switched to Linux containers.' }
+                    if (-not (Get-PSDrive -Name D -ErrorAction SilentlyContinue)) { throw 'D: drive is required for the persistent CI and DVC caches configured in this Jenkinsfile.' }
+                    $freeGb = [math]::Round((Get-PSDrive -Name D).Free / 1GB, 1)
+                    if ($freeGb -lt 20) { throw "D: needs at least 20 GB free for dataset checkout, model evaluation, and Docker build; found $freeGb GB." }
+                    $workspaceRoot = [System.IO.Path]::GetPathRoot($env:WORKSPACE)
+                    $workspaceDriveName = $workspaceRoot.Substring(0, 1)
+                    $workspaceDrive = Get-PSDrive -Name $workspaceDriveName
+                    $workspaceFreeGb = [math]::Round($workspaceDrive.Free / 1GB, 1)
+                    if ($workspaceFreeGb -lt 20) { throw "The Jenkins workspace drive ($workspaceRoot) needs at least 20 GB free for the DVC dataset. Configure the Multibranch workspace on D: if this drive is low; found $workspaceFreeGb GB." }
+                    New-Item -ItemType Directory -Force -Path 'D:\\mlops\\.cache\\jenkins\\ecopulse','D:\\mlops\\.cache\\jenkins\\pip','D:\\mlops\\.cache\\jenkins\\dvc' | Out-Null
+                    $cacheProbe = Join-Path 'D:\\mlops\\.cache\\jenkins\\ecopulse' 'write-test.tmp'
+                    Set-Content -Path $cacheProbe -Value 'ok'
+                    Remove-Item -LiteralPath $cacheProbe -Force
+                    Write-Output "Agent preflight passed. D: free: $freeGb GB; workspace free: $workspaceFreeGb GB ($workspaceRoot)."
+                '''
+            }
+        }
+
+        stage('Release credentials preflight') {
+            when {
+                branch 'master'
+            }
+            steps {
+                withCredentials([
+                    string(credentialsId: 'render-api-deploy-hook', variable: 'RENDER_API_DEPLOY_HOOK_URL')
+                ]) {
+                    powershell '''
+                        $ErrorActionPreference = 'Stop'
+                        $hook = [uri]$env:RENDER_API_DEPLOY_HOOK_URL
+                        $health = [uri]$env:RENDER_API_HEALTH_URL
+                        if ($hook.Scheme -ne 'https') { throw 'The Render deploy-hook credential must be an HTTPS URL.' }
+                        if ($health.Scheme -ne 'https' -or $health.AbsolutePath.TrimEnd('/') -ne '/health') { throw 'RENDER_API_HEALTH_URL in Jenkinsfile must be the full HTTPS service /health URL.' }
+                        Write-Output 'Render release credentials are present and have valid URL formats.'
+                    '''
+                }
+            }
+        }
+
         stage('Prepare Python') {
             steps {
                 bat '''
                     @echo off
-                    if exist "%CI_VENV%" rmdir /s /q "%CI_VENV%"
-                    where.exe python
+                    if not exist "D:\\mlops\\.cache\\jenkins" mkdir "D:\\mlops\\.cache\\jenkins"
+                    if not exist "%CI_CACHE_DIR%" mkdir "%CI_CACHE_DIR%"
+                    if not exist "%PIP_CACHE_DIR%" mkdir "%PIP_CACHE_DIR%"
+                    where.exe py
                     if errorlevel 1 exit /b 1
-                    python --version
+                    py -3.14 --version
                     if errorlevel 1 exit /b 1
-                    python -c "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 'Python 3.11 or newer is required')"
+                    if exist "%CI_VENV%\\Scripts\\python.exe" (
+                        "%CI_VENV%\\Scripts\\python.exe" -c "import sys; sys.exit(0 if sys.version_info[:2] == (3, 14) else 1)"
+                        if errorlevel 1 rmdir /s /q "%CI_VENV%"
+                    )
+                    if not exist "%CI_VENV%\\Scripts\\python.exe" py -3.14 -m venv "%CI_VENV%"
                     if errorlevel 1 exit /b 1
-                    python -m venv "%CI_VENV%"
+                    "%CI_VENV%\\Scripts\\python.exe" -c "import sys; assert sys.version_info[:2] == (3, 14), sys.version"
                     if errorlevel 1 exit /b 1
-                    "%CI_VENV%\\Scripts\\python.exe" -m pip install --upgrade pip
+                    "%CI_VENV%\\Scripts\\python.exe" -m pip install --disable-pip-version-check -r requirements-quality.txt flake8
                     if errorlevel 1 exit /b 1
-                    "%CI_VENV%\\Scripts\\python.exe" -m pip install -r requirements.txt flake8
+                    "%CI_VENV%\\Scripts\\python.exe" -m pip check
+                    if errorlevel 1 exit /b 1
+                    "%CI_VENV%\\Scripts\\python.exe" -m dvc config --local cache.dir "D:/mlops/.cache/jenkins/dvc"
+                    if errorlevel 1 exit /b 1
                 '''
             }
         }
@@ -71,7 +134,7 @@ pipeline {
             steps {
                 bat '''
                     @echo off
-                    "%CI_VENV%\\Scripts\\python.exe" -m pytest tests -v --junitxml=reports\\junit.xml
+                    "%CI_VENV%\\Scripts\\python.exe" -m pytest tests -v -p no:cacheprovider --basetemp=reports\\pytest-tmp --junitxml=reports\\junit.xml
                 '''
             }
         }
@@ -100,8 +163,6 @@ pipeline {
                         exit /b 0
                     )
                     if not exist artifacts\\datasets\\processed\\data.yaml exit /b 1
-                    "%CI_VENV%\\Scripts\\python.exe" -m pip install -r requirements-quality.txt
-                    if errorlevel 1 exit /b 1
                     "%CI_VENV%\\Scripts\\python.exe" src\\models\\evaluate.py --checkpoint artifacts\\checkpoints\\yolo11n_best.pt --split test --no-mlflow
                     if errorlevel 1 exit /b 1
                     "%CI_VENV%\\Scripts\\python.exe" src\\models\\risk_quality_checks.py --checkpoint yolo11n
@@ -122,6 +183,49 @@ pipeline {
             }
         }
 
+        stage('Smoke test Docker image') {
+            steps {
+                powershell '''
+                    $ErrorActionPreference = 'Stop'
+                    $containerName = "ecopulse-ci-$env:BUILD_NUMBER"
+                    $imageTag = "ecopulse-api:$env:BUILD_NUMBER"
+                    $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+                    $listener.Start()
+                    $hostPort = $listener.LocalEndpoint.Port
+                    $listener.Stop()
+                    $started = $false
+                    try {
+                        docker run --detach --rm --name $containerName --publish "127.0.0.1:${hostPort}:8000" --env 'ECOPULSE_DISABLE_MLFLOW=true' $imageTag
+                        if ($LASTEXITCODE -ne 0) { throw 'Docker container failed to start.' }
+                        $started = $true
+                        $mapping = docker port $containerName '8000/tcp' | Select-Object -First 1
+                        if ($LASTEXITCODE -ne 0 -or -not $mapping) { throw 'Could not resolve the temporary Docker health-check port.' }
+                        $publishedPort = [int]($mapping.Trim().Split(':')[-1])
+                        $healthUrl = "http://127.0.0.1:$publishedPort/health"
+                        $deadline = (Get-Date).AddSeconds(240)
+                        $healthy = $false
+                        while ((Get-Date) -lt $deadline) {
+                            try {
+                                $response = Invoke-WebRequest -Uri $healthUrl -Method Get -TimeoutSec 10 -UseBasicParsing
+                                $health = $response.Content | ConvertFrom-Json
+                                if ($response.StatusCode -eq 200 -and $health.status -eq 'healthy' -and $health.model_loaded -eq $true) {
+                                    $healthy = $true
+                                    break
+                                }
+                            } catch {
+                                Write-Output "Waiting for container health: $($_.Exception.Message)"
+                            }
+                            Start-Sleep -Seconds 5
+                        }
+                        if (-not $healthy) { throw 'Container did not report healthy with its model loaded within 240 seconds.' }
+                        Write-Output 'Docker smoke test passed: API health and model-loaded checks are healthy.'
+                    } finally {
+                        if ($started) { docker stop $containerName | Out-Null }
+                    }
+                '''
+            }
+        }
+
         stage('Deploy API to Render') {
             when {
                 branch 'master'
@@ -137,13 +241,9 @@ pipeline {
                         echo Render accepted the API deploy-hook request. Check Render deploy events and health to confirm deployment success.
                     '''
                 }
-                withCredentials([
-                    string(credentialsId: 'render-api-health-url', variable: 'RENDER_API_HEALTH_URL')
-                ]) {
-                    powershell '''
-                        ./scripts/wait_for_health.ps1 -Url $env:RENDER_API_HEALTH_URL -TimeoutSeconds 600
-                    '''
-                }
+                powershell '''
+                    ./scripts/wait_for_health.ps1 -Url $env:RENDER_API_HEALTH_URL -TimeoutSeconds 1200
+                '''
             }
         }
     }
@@ -152,7 +252,6 @@ pipeline {
         always {
             junit testResults: 'reports/junit.xml', allowEmptyResults: true
             archiveArtifacts artifacts: 'reports/*evaluation*.json,reports/model_risk_quality_report.*,reports/deepchecks_*_quality.*,reports/production_drift.*,reports/junit.xml', allowEmptyArchive: true
-            bat '@echo off\r\nif exist "%CI_VENV%" rmdir /s /q "%CI_VENV%"'
             powershell '''
                 if (Get-Command docker -ErrorAction SilentlyContinue) {
                     $tag = "ecopulse-api:$env:BUILD_NUMBER"

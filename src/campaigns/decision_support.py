@@ -35,6 +35,17 @@ def default_category_thresholds() -> dict[str, dict[str, int]]:
     }
 
 
+def default_category_coverage_thresholds() -> dict[str, dict[str, int]]:
+    """Return image-box coverage thresholds, expressed as percentages."""
+    overrides = load_rules().get("severity_thresholds", {}).get(
+        "category_coverage_thresholds_percent", {}
+    )
+    return {
+        str(category): {str(level): int(value) for level, value in thresholds.items()}
+        for category, thresholds in overrides.items()
+    }
+
+
 def _level_for_count(count: int, thresholds: dict[str, int]) -> str:
     if count >= thresholds["critical"]:
         return "critical"
@@ -52,6 +63,9 @@ def assess_detections(
     critical_threshold: int | None = None,
     category_threshold_overrides: dict[str, dict[str, int]] | None = None,
     recurrence_count: int = 0,
+    image_width: int | None = None,
+    image_height: int | None = None,
+    category_coverage_threshold_overrides: dict[str, dict[str, int]] | None = None,
 ) -> dict[str, Any]:
     rules = load_rules()
     configured = rules.get("severity_thresholds", {})
@@ -67,7 +81,10 @@ def assess_detections(
         name = str(item.get("class_name", "unknown")).strip().lower()
         counts[name] = counts.get(name, 0) + 1
     waste_counts = {key: value for key, value in counts.items() if key not in NON_WASTE_CLASSES}
-    total_waste_objects = sum(waste_counts.values())
+    # A pile box represents an area of accumulated waste, not one individual
+    # piece. Keep it in category/impact logic, but exclude it from item totals.
+    loose_waste_counts = {key: value for key, value in waste_counts.items() if key != "pile"}
+    total_waste_objects = sum(loose_waste_counts.values())
 
     total_level = _level_for_count(total_waste_objects, thresholds)
     severity_candidates = [{
@@ -97,7 +114,47 @@ def assess_detections(
                 "count": count,
                 "category": class_name,
                 "threshold": class_thresholds.get(level),
+                "metric": "count",
+                "value": count,
             })
+    if image_width and image_height and image_width > 0 and image_height > 0:
+        pile_boxes = [
+            item for item in predictions
+            if str(item.get("class_name", "")).strip().lower() == "pile"
+            and isinstance(item.get("bbox"), (list, tuple)) and len(item["bbox"]) >= 4
+        ]
+        pile_coverage = max((
+            max(0.0, min(image_width, float(item["bbox"][2])) - max(0.0, float(item["bbox"][0])))
+            * max(0.0, min(image_height, float(item["bbox"][3])) - max(0.0, float(item["bbox"][1])))
+            / (image_width * image_height)
+            for item in pile_boxes
+        ), default=0.0)
+        coverage_thresholds = {
+            category: dict(values)
+            for category, values in rules.get("severity_thresholds", {}).get(
+                "category_coverage_thresholds_percent", {}
+            ).items()
+        }
+        for category, values in (category_coverage_threshold_overrides or {}).items():
+            coverage_thresholds.setdefault(category, {}).update(values)
+        pile_limits = coverage_thresholds.get("pile", {"medium": 10, "high": 25, "critical": 45})
+        pile_limits = {level: int(pile_limits.get(level, default)) for level, default in (("medium", 10), ("high", 25), ("critical", 45))}
+        if not (0 < pile_limits["medium"] < pile_limits["high"] < pile_limits["critical"] <= 100):
+            raise ValueError("Pile coverage thresholds must satisfy 0 < medium < high < critical <= 100 percent")
+        coverage_percent = round(pile_coverage * 100, 1) if pile_boxes else None
+        coverage_level = _level_for_count(int(coverage_percent or 0), pile_limits)
+        if coverage_percent is not None and coverage_percent >= pile_limits["medium"]:
+            severity_candidates.append({
+                "level": coverage_level,
+                "reason": f"pile detection box covers {coverage_percent:g}% of the image",
+                "count": 1,
+                "category": "pile",
+                "threshold": pile_limits.get(coverage_level),
+                "metric": "coverage",
+                "value": coverage_percent,
+            })
+    else:
+        coverage_percent = None
     driver = max(severity_candidates, key=lambda item: SEVERITY_ORDER[item["level"]])
     severity, reason = driver["level"], driver["reason"]
     alert = severity in {"high", "critical"}
@@ -149,15 +206,20 @@ def assess_detections(
         "review_required": True,
         "dominant_waste_type": dominant,
     }
-    if alert:
+    if driver.get("metric") == "coverage":
         alert_message = (
-            f"{severity.title()} waste accumulation alert: {total_waste_objects} waste objects detected at {site_label}. "
+            f"{severity.title()} pile severity: the detected pile box covers "
+            f"{coverage_percent:g}% of the image at {site_label}. A field inspection is recommended."
+        )
+    elif alert:
+        alert_message = (
+            f"{severity.title()} waste accumulation alert: {total_waste_objects} individually detected waste objects at {site_label}. "
             "A field inspection is recommended."
         )
     elif severity == "medium":
-        alert_message = f"Waste accumulation is at a monitoring level ({total_waste_objects} objects); review the recommendations."
+        alert_message = f"Waste accumulation is at a monitoring level ({total_waste_objects} individually detected objects); review the recommendations."
     else:
-        alert_message = f"Low detected accumulation ({total_waste_objects} waste objects); continue normal monitoring."
+        alert_message = f"Low individually detected accumulation ({total_waste_objects} objects); continue normal monitoring."
 
     return {
         "waste_object_count": total_waste_objects,
@@ -175,6 +237,9 @@ def assess_detections(
             "trigger_threshold": driver["threshold"],
             "prior_site_inspections": recurrence_count,
             "recurring_hotspot": recurrence_count > 0,
+            "driver_metric": driver.get("metric", "count"),
+            "driver_value": driver.get("value", driver["count"]),
+            "pile_box_coverage_percent": coverage_percent,
         },
         "impact": {
             "environmental": list(dict.fromkeys(environmental)),

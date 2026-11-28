@@ -36,6 +36,8 @@ models/
 mlflow.db
 mlflow.db-shm
 mlflow.db-wal
+reports/junit*.xml
+reports/pytest-tmp/
 
 # Training outputs
 runs/

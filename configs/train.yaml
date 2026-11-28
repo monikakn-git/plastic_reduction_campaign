@@ -1,5 +1,5 @@
 model:
-  name: yolov8n.yaml
+  name: artifacts/checkpoints/yolo11n_best.pt
 
 dataset:
   path: artifacts/datasets/processed/data.yaml

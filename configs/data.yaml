@@ -1,5 +1,5 @@
 dataset:
-  # Actual local processed dataset
+  # Version 1 remains the canonical 10-class dataset for YOLO11n and candidate training.
   root: "artifacts/datasets/processed"
   data_yaml: "artifacts/datasets/processed/data.yaml"
   images_dir: "artifacts/datasets/processed/images"
@@ -10,8 +10,9 @@ dataset:
   external_annotations_archive: "annotations.zip"
   annotation_prefix: "annotations/10_class_splits/"
 
-  # DVC-tracked processed dataset
+  # DVC-tracked production baseline
   dvc_processed_dataset: "artifacts/datasets/processed/data.yaml"
+  data_yaml_v1: "artifacts/datasets/processed/data.yaml"
 
   num_classes: 10
   classes:

@@ -7,10 +7,29 @@ from ultralytics import YOLO
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
+YOLO26S_V1_CANDIDATE_CHECKPOINT = Path(
+    os.environ.get(
+        "ECOPULSE_YOLO26S_V1_CHECKPOINT",
+        PROJECT_ROOT / "runs" / "detect" / "ecopulse_v1_yolo26s" / "weights" / "best.pt",
+    )
+)
+
 DEFAULT_CHECKPOINTS = {
     "yolo11n": PROJECT_ROOT / "artifacts" / "checkpoints" / "yolo11n_best.pt",
     "yolov8n": PROJECT_ROOT / "artifacts" / "checkpoints" / "yolov8n_best.pt",
 }
+
+
+def refresh_candidate_checkpoints() -> None:
+    """Expose the local YOLO26s candidate only when its trained weights exist."""
+    if YOLO26S_V1_CANDIDATE_CHECKPOINT.is_file():
+        # Local experiment only; baseline defaults and production stay unchanged.
+        DEFAULT_CHECKPOINTS["yolo26s_v1"] = YOLO26S_V1_CANDIDATE_CHECKPOINT
+    else:
+        DEFAULT_CHECKPOINTS.pop("yolo26s_v1", None)
+
+
+refresh_candidate_checkpoints()
 
 LOCAL_CHECKPOINT = DEFAULT_CHECKPOINTS["yolo11n"]
 DRIVE_CHECKPOINT = (
@@ -43,15 +62,16 @@ def get_checkpoint_path(model_key: str = "yolo11n") -> Path:
     Args:
         model_key: Checkpoint key ('yolo11n' or 'yolov8n') or path string.
     """
+    refresh_candidate_checkpoints()
+    key = model_key.lower().replace("-", "").replace("_", "")
     env_path = os.environ.get("WASTE_MODEL_PATH")
-    if env_path:
+    if key in {"yolo11n", "default"} and env_path:
         p = Path(env_path)
         if p.is_file():
             return p
 
-    key = model_key.lower().replace("-", "").replace("_", "")
     for k, p in DEFAULT_CHECKPOINTS.items():
-        if k in key and p.is_file():
+        if k.replace("-", "").replace("_", "") in key and p.is_file():
             return p
 
     # Fallback to local default checkpoint
@@ -71,6 +91,8 @@ def get_checkpoint_path(model_key: str = "yolo11n") -> Path:
 def detect_model_name(checkpoint_path: str | Path) -> str:
     """Infer model family name from checkpoint path or filename."""
     path_str = str(checkpoint_path).lower()
+    if "ecopulse_v1_yolo26s" in path_str or "yolo26s_v1" in path_str:
+        return "YOLO26s · version 1 dataset (experimental)"
     if "yolo11" in path_str:
         return "YOLO11n"
     if "yolov8" in path_str:
