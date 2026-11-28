@@ -195,16 +195,18 @@ pipeline {
                     $listener.Stop()
                     $started = $false
                     try {
-                        docker run --detach --rm --name $containerName --publish "127.0.0.1:${hostPort}:8000" --env 'ECOPULSE_DISABLE_MLFLOW=true' $imageTag
+                        docker run --detach --name $containerName --publish "127.0.0.1:${hostPort}:8000" --env 'ECOPULSE_DISABLE_MLFLOW=true' $imageTag
                         if ($LASTEXITCODE -ne 0) { throw 'Docker container failed to start.' }
                         $started = $true
-                        $mapping = docker port $containerName '8000/tcp' | Select-Object -First 1
-                        if ($LASTEXITCODE -ne 0 -or -not $mapping) { throw 'Could not resolve the temporary Docker health-check port.' }
-                        $publishedPort = [int]($mapping.Trim().Split(':')[-1])
-                        $healthUrl = "http://127.0.0.1:$publishedPort/health"
+                        $healthUrl = "http://127.0.0.1:$hostPort/health"
                         $deadline = (Get-Date).AddSeconds(240)
                         $healthy = $false
                         while ((Get-Date) -lt $deadline) {
+                            $containerState = docker inspect --format '{{.State.Status}}' $containerName 2>$null
+                            if ($LASTEXITCODE -ne 0 -or $containerState.Trim() -ne 'running') {
+                                $containerLogs = docker logs $containerName 2>&1 | Out-String
+                                throw "Docker smoke-test container stopped before becoming healthy. Container logs:`n$containerLogs"
+                            }
                             try {
                                 $response = Invoke-WebRequest -Uri $healthUrl -Method Get -TimeoutSec 10 -UseBasicParsing
                                 $health = $response.Content | ConvertFrom-Json
@@ -217,10 +219,13 @@ pipeline {
                             }
                             Start-Sleep -Seconds 5
                         }
-                        if (-not $healthy) { throw 'Container did not report healthy with its model loaded within 240 seconds.' }
+                        if (-not $healthy) {
+                            $containerLogs = docker logs $containerName 2>&1 | Out-String
+                            throw "Container did not report healthy with its model loaded within 240 seconds. Container logs:`n$containerLogs"
+                        }
                         Write-Output 'Docker smoke test passed: API health and model-loaded checks are healthy.'
                     } finally {
-                        if ($started) { docker stop $containerName | Out-Null }
+                        if ($started) { docker rm --force $containerName | Out-Null }
                     }
                 '''
             }
