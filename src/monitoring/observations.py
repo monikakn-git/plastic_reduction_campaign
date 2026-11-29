@@ -170,3 +170,64 @@ def read_postgres_observations(environment: str, limit: int = 5000) -> list[dict
         row.update(features or {})
         observations.append(row)
     return observations
+
+
+def count_postgres_observations(environment: str) -> int:
+    """Total persisted inference observations for the environment (Neon row count)."""
+    database_url = os.environ.get(DATABASE_URL_ENV, "").strip()
+    if not database_url:
+        return 0
+    if environment not in {"local", "production"}:
+        raise ValueError("Observation environment must be 'local' or 'production'.")
+    import psycopg
+
+    with psycopg.connect(database_url, connect_timeout=5, sslmode="require") as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                f"""
+                CREATE TABLE IF NOT EXISTS {TABLE_NAME} (
+                    id BIGSERIAL PRIMARY KEY,
+                    observed_at TIMESTAMPTZ NOT NULL,
+                    environment TEXT NOT NULL CHECK (environment IN ('local', 'production')),
+                    model TEXT NOT NULL,
+                    model_version INTEGER NOT NULL DEFAULT 0,
+                    features JSONB NOT NULL
+                )
+                """
+            )
+            cursor.execute(
+                f"""SELECT count(*) FROM {TABLE_NAME} WHERE environment = %s""",
+                (environment,),
+            )
+            row = cursor.fetchone()
+    return int(row[0]) if row else 0
+
+
+def count_postgres_observations_by_model(environment: str) -> dict[str, int]:
+    """Persisted observation count per model for the environment."""
+    database_url = os.environ.get(DATABASE_URL_ENV, "").strip()
+    if not database_url:
+        return {}
+    if environment not in {"local", "production"}:
+        raise ValueError("Observation environment must be 'local' or 'production'.")
+    import psycopg
+
+    with psycopg.connect(database_url, connect_timeout=5, sslmode="require") as connection:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                f"""
+                CREATE TABLE IF NOT EXISTS {TABLE_NAME} (
+                    id BIGSERIAL PRIMARY KEY,
+                    observed_at TIMESTAMPTZ NOT NULL,
+                    environment TEXT NOT NULL CHECK (environment IN ('local', 'production')),
+                    model TEXT NOT NULL,
+                    model_version INTEGER NOT NULL DEFAULT 0,
+                    features JSONB NOT NULL
+                )
+                """
+            )
+            cursor.execute(
+                f"""SELECT model, count(*) FROM {TABLE_NAME} WHERE environment = %s GROUP BY model""",
+                (environment,),
+            )
+    return {str(model): int(count) for model, count in cursor.fetchall()}

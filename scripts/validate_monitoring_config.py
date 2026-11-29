@@ -16,6 +16,8 @@ def main() -> int:
     panel_ids = [panel.get("id") for panel in panels]
     if not dashboard.get("uid") or not panels:
         raise ValueError("Grafana dashboard must have a UID and at least one panel.")
+    if dashboard.get("refresh") != "10s":
+        raise ValueError("Grafana dashboard must refresh every 10 seconds for live monitoring.")
     if any(not isinstance(panel_id, int) for panel_id in panel_ids) or len(panel_ids) != len(set(panel_ids)):
         raise ValueError("Grafana panel IDs must be unique integers.")
     for panel in panels:
@@ -26,6 +28,8 @@ def main() -> int:
 
     prometheus_path = ROOT / "ops" / "prometheus" / "prometheus.yml"
     prometheus = yaml.safe_load(prometheus_path.read_text(encoding="utf-8")) or {}
+    if prometheus.get("global", {}).get("scrape_interval") != "10s":
+        raise ValueError("Local Prometheus must scrape the live inference API every 10 seconds.")
     api_jobs = [job for job in prometheus.get("scrape_configs", []) if job.get("job_name") == "ecopulse-api"]
     targets = {
         target
@@ -123,7 +127,7 @@ def main() -> int:
     if "--config.expand-env" in prometheus_command:
         raise ValueError("Prometheus v3.5.0 must not use the unsupported --config.expand-env flag.")
 
-    print(f"Monitoring configuration is valid: {len(panels)} Grafana panels; local/Render scrapes, environment labels, and Grafana Cloud remote_write match.")
+    print(f"Monitoring configuration is valid: {len(panels)} panels; 10-second dashboard refresh and local/Render scrapes match.")
     return 0
 
 

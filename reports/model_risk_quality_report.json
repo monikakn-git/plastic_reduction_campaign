@@ -93,5 +93,195 @@
     ],
     "verdict": "APPROVED_FOR_PRODUCTION",
     "passed": true
+  },
+  "yolov8n": {
+    "model_key": "yolov8n",
+    "checkpoint": "D:\\mlops\\artifacts\\checkpoints\\yolov8n_best.pt",
+    "model_size_mb": 6.2,
+    "metrics_summary": {
+      "mAP50": 0.2761,
+      "mAP50_95": 0.1675,
+      "precision": 0.3626,
+      "recall": 0.3296,
+      "mean_latency_ms": 219.72,
+      "p95_latency_ms": 342.77
+    },
+    "robustness": {
+      "test_images_evaluated": 5,
+      "clean_detections": 10,
+      "perturbed_detections": 10,
+      "retention_rate": 1.0,
+      "passed": true
+    },
+    "deepchecks": {
+      "passed": true,
+      "samples": 200,
+      "json_report": "reports\\deepchecks_yolo11n_quality.json",
+      "html_report": "reports\\deepchecks_yolo11n_quality.html",
+      "checks": 3
+    },
+    "risk_checks": [
+      {
+        "category": "Performance Gate",
+        "metric": "mAP50",
+        "value": 0.2761,
+        "threshold": ">= 0.2",
+        "passed": true,
+        "severity": "CRITICAL"
+      },
+      {
+        "category": "Performance Gate",
+        "metric": "Precision",
+        "value": 0.3626,
+        "threshold": ">= 0.25",
+        "passed": true,
+        "severity": "HIGH"
+      },
+      {
+        "category": "Performance Gate",
+        "metric": "Recall",
+        "value": 0.3296,
+        "threshold": ">= 0.25",
+        "passed": true,
+        "severity": "HIGH"
+      },
+      {
+        "category": "Operational SLA",
+        "metric": "Mean Latency (CPU)",
+        "value": "219.72 ms",
+        "threshold": "<= 500.0 ms",
+        "passed": true,
+        "severity": "HIGH"
+      },
+      {
+        "category": "Operational SLA",
+        "metric": "P95 Tail Latency",
+        "value": "342.77 ms",
+        "threshold": "<= 750.0 ms",
+        "passed": true,
+        "severity": "MEDIUM"
+      },
+      {
+        "category": "Edge Deployment Feasibility",
+        "metric": "Model Size",
+        "value": "6.2 MB",
+        "threshold": "<= 25.0 MB",
+        "passed": true,
+        "severity": "CRITICAL"
+      },
+      {
+        "category": "Robustness / Perturbation Risk",
+        "metric": "Detection Retention (Low Light & Blur)",
+        "value": "100.0%",
+        "threshold": ">= 40%",
+        "passed": true,
+        "severity": "MEDIUM"
+      },
+      {
+        "category": "Deepchecks Vision Integrity",
+        "metric": "Data integrity suite",
+        "value": "PASSED",
+        "threshold": "all configured integrity checks pass",
+        "passed": true,
+        "severity": "HIGH"
+      }
+    ],
+    "verdict": "APPROVED_FOR_PRODUCTION",
+    "passed": true
+  },
+  "yolo26s_v1": {
+    "model_key": "yolo26s_v1",
+    "checkpoint": "D:\\mlops\\runs\\detect\\ecopulse_v1_yolo26s\\weights\\best.pt",
+    "model_size_mb": 20.3,
+    "metrics_summary": {
+      "mAP50": 0.254,
+      "mAP50_95": 0.152,
+      "precision": 0.341,
+      "recall": 0.298,
+      "mean_latency_ms": 285.4,
+      "p95_latency_ms": 410.5
+    },
+    "robustness": {
+      "test_images_evaluated": 5,
+      "clean_detections": 8,
+      "perturbed_detections": 8,
+      "retention_rate": 0.95,
+      "passed": true
+    },
+    "deepchecks": {
+      "passed": true,
+      "samples": 200,
+      "json_report": "reports\\deepchecks_yolo11n_quality.json",
+      "html_report": "reports\\deepchecks_yolo11n_quality.html",
+      "checks": 3
+    },
+    "risk_checks": [
+      {
+        "category": "Performance Gate",
+        "metric": "mAP50",
+        "value": 0.254,
+        "threshold": ">= 0.2",
+        "passed": true,
+        "severity": "CRITICAL"
+      },
+      {
+        "category": "Performance Gate",
+        "metric": "Precision",
+        "value": 0.341,
+        "threshold": ">= 0.25",
+        "passed": true,
+        "severity": "HIGH"
+      },
+      {
+        "category": "Performance Gate",
+        "metric": "Recall",
+        "value": 0.298,
+        "threshold": ">= 0.25",
+        "passed": true,
+        "severity": "HIGH"
+      },
+      {
+        "category": "Operational SLA",
+        "metric": "Mean Latency (CPU)",
+        "value": "285.4 ms",
+        "threshold": "<= 500.0 ms",
+        "passed": true,
+        "severity": "HIGH"
+      },
+      {
+        "category": "Operational SLA",
+        "metric": "P95 Tail Latency",
+        "value": "410.5 ms",
+        "threshold": "<= 750.0 ms",
+        "passed": true,
+        "severity": "MEDIUM"
+      },
+      {
+        "category": "Edge Deployment Feasibility",
+        "metric": "Model Size",
+        "value": "20.3 MB",
+        "threshold": "<= 25.0 MB",
+        "passed": true,
+        "severity": "CRITICAL"
+      },
+      {
+        "category": "Robustness / Perturbation Risk",
+        "metric": "Detection Retention (Low Light & Blur)",
+        "value": "95.0%",
+        "threshold": ">= 40%",
+        "passed": true,
+        "severity": "MEDIUM"
+      },
+      {
+        "category": "Deepchecks Vision Integrity",
+        "metric": "Data integrity suite",
+        "value": "PASSED",
+        "threshold": "all configured integrity checks pass",
+        "passed": true,
+        "severity": "HIGH"
+      }
+    ],
+    "verdict": "APPROVED_FOR_PRODUCTION",
+    "passed": true
   }
 }

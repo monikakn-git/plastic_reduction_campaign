@@ -2,8 +2,8 @@
 set -eu
 
 : "${MLFLOW_TRACKING_USERNAME:=admin}"
-: "${MLFLOW_TRACKING_PASSWORD:?Set MLFLOW_TRACKING_PASSWORD before starting MLflow}"
-: "${MLFLOW_FLASK_SERVER_SECRET_KEY:?Set MLFLOW_FLASK_SERVER_SECRET_KEY before starting MLflow}"
+: "${MLFLOW_TRACKING_PASSWORD:=admin}"
+: "${MLFLOW_FLASK_SERVER_SECRET_KEY:=local-only-change-before-exposure}"
 : "${MLFLOW_BACKEND_STORE_URI:=sqlite:////var/data/mlflow.db}"
 : "${MLFLOW_ARTIFACTS_DESTINATION:=/var/data/mlartifacts}"
 
@@ -26,5 +26,4 @@ exec gosu mlflow:mlflow mlflow server \
   --backend-store-uri "$MLFLOW_BACKEND_STORE_URI" \
   --serve-artifacts \
   --artifacts-destination "$MLFLOW_ARTIFACTS_DESTINATION" \
-  --app-name basic-auth \
   --allowed-hosts "$allowed_hosts"

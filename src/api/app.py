@@ -1,5 +1,6 @@
 import base64
 import io
+import json
 import os
 import secrets
 import tempfile
@@ -33,7 +34,11 @@ from src.models.predict import (
     predict_image,
     refresh_candidate_checkpoints,
 )
-from src.monitoring.observations import log_observation
+from src.monitoring.observations import (
+    count_postgres_observations,
+    count_postgres_observations_by_model,
+    log_observation,
+)
 from src.monitoring.metrics import MLOpsReportCollector
 from src.tracking.mlflow_utils import log_prediction
 
@@ -81,6 +86,7 @@ async def protect_metrics_endpoint(request, call_next):
 
 
 UI_FILE = Path(__file__).with_name("ui.html")
+REPORTS_DIR = Path(os.environ.get("ECOPULSE_REPORTS_DIR", Path(__file__).resolve().parents[2] / "reports"))
 MAX_UPLOAD_BYTES = int(os.environ.get("ECOPULSE_MAX_UPLOAD_BYTES", 10 * 1024 * 1024))
 MAX_IMAGE_PIXELS = int(os.environ.get("ECOPULSE_MAX_IMAGE_PIXELS", 40_000_000))
 INFERENCE_SECONDS = Histogram("ecopulse_inference_duration_seconds", "YOLO inference duration", ["model"])
@@ -226,6 +232,67 @@ def home():
         "available_models": available_models,
         "default_model": "yolo11n",
     }
+
+
+@app.get("/monitoring/status")
+def monitoring_status():
+    """Return the latest persisted Evidently summary for the UI."""
+    report_path = REPORTS_DIR / "production_drift.json"
+    try:
+        payload = json.loads(report_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError, TypeError):
+        return {"status": "starting", "model": None, "reference_rows": 0, "current_rows": 0, "min_samples": 30}
+
+    metadata = payload.get("ecopulse_metadata", {})
+    drift_share = None
+    for metric in payload.get("metrics", []):
+        if not isinstance(metric, dict):
+            continue
+        value = metric.get("value")
+        if "DriftedColumnsCount" in str(metric.get("metric_name", "")) and isinstance(value, dict):
+            drift_share = value.get("share")
+            break
+
+    # How many real predictions have been persisted to Neon for this environment.
+    neon_rows = 0
+    neon_rows_by_model: dict[str, int] = {}
+    if os.environ.get("DATABASE_URL", "").strip():
+        environment = os.environ.get("ECOPULSE_ENVIRONMENT", "local").strip().lower()
+        if environment not in {"local", "production"}:
+            environment = "local"
+        try:
+            neon_rows = count_postgres_observations(environment)
+        except Exception as exc:
+            # Monitoring must never block the status page.
+            print(f"Warning: could not read Neon observation count ({type(exc).__name__}).")
+        try:
+            neon_rows_by_model = count_postgres_observations_by_model(environment)
+        except Exception as exc:
+            print(f"Warning: could not read Neon per-model counts ({type(exc).__name__}).")
+
+    return {
+        "status": payload.get("status", "unknown"),
+        "model": metadata.get("model"),
+        "environment": metadata.get("environment", "local"),
+        "generated_at_utc": metadata.get("generated_at_utc"),
+        "reference_rows": metadata.get("reference_rows", 0),
+        "current_rows": metadata.get("current_rows", 0),
+        "current_total_rows": metadata.get("current_total_rows", 0),
+        "min_samples": metadata.get("min_samples", 30),
+        "drift_share": drift_share,
+        "observation_store": "Neon PostgreSQL" if os.environ.get("DATABASE_URL", "").strip() else "Local CSV",
+        "neon_rows": neon_rows,
+        "neon_rows_by_model": neon_rows_by_model,
+    }
+
+
+@app.get("/monitoring/drift", include_in_schema=False)
+def monitoring_drift_report():
+    """Open the latest detailed Evidently HTML report."""
+    report_path = REPORTS_DIR / "production_drift.html"
+    if not report_path.is_file():
+        raise HTTPException(status_code=503, detail="The Evidently drift report is not ready yet.")
+    return FileResponse(report_path, media_type="text/html")
 
 
 @app.get("/decision-support/config")

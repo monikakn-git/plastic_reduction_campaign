@@ -80,7 +80,7 @@ services:
       ECOPULSE_REPORTS_DIR: /app/reports
       ECOPULSE_DRIFT_REFERENCE_PATH: /app/reports/baseline_inference.csv
       ECOPULSE_DRIFT_MIN_OBSERVATIONS: "30"
-      ECOPULSE_DRIFT_REFRESH_EVERY: "25"
+      ECOPULSE_DRIFT_REFRESH_EVERY: "1"
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       OPENROUTER_MODEL: ${OPENROUTER_MODEL:-openai/gpt-4o-mini}
     volumes:
@@ -90,6 +90,8 @@ services:
       - ./reports:/app/reports
       # Supply local fallback checkpoints; MLflow production aliases are downloaded on demand.
       - ./artifacts/checkpoints:/app/artifacts/checkpoints:ro
+      # Include the locally trained YOLO26s candidate in the selector.
+      - ./runs/detect/ecopulse_v1_yolo26s/weights:/app/runs/detect/ecopulse_v1_yolo26s/weights:ro
     depends_on:
       mlflow:
         condition: service_healthy
@@ -130,6 +132,9 @@ services:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-change-me-before-exposure}
       GF_USERS_ALLOW_SIGN_UP: "false"
+      # Prometheus datasource URL. Inside Compose use the service name; from
+      # the host use http://localhost:9090 if Prometheus is published locally.
+      GRAFANA_PROMETHEUS_URL: ${GRAFANA_PROMETHEUS_URL:-http://prometheus:9090}
     volumes:
       - grafana-data:/var/lib/grafana
       - ./ops/grafana/provisioning:/etc/grafana/provisioning:ro

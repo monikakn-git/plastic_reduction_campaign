@@ -8,9 +8,31 @@
         "drift_share": 0.5
       },
       "value": {
-        "count": 8.0,
-        "share": 0.5333333333333333
+        "count": 9.0,
+        "share": 0.6
       }
+    },
+    {
+      "id": "815a838e92c02ac5007fdf9fb8d8b9c1",
+      "metric_name": "ValueDrift(column=image_width,method=K-S p_value,threshold=0.05)",
+      "config": {
+        "type": "evidently:metric_v2:ValueDrift",
+        "column": "image_width",
+        "method": "K-S p_value",
+        "threshold": 0.05
+      },
+      "value": 6.147577320251347e-22
+    },
+    {
+      "id": "9125b7f5db1310723338ce8dc67afe29",
+      "metric_name": "ValueDrift(column=image_height,method=K-S p_value,threshold=0.05)",
+      "config": {
+        "type": "evidently:metric_v2:ValueDrift",
+        "column": "image_height",
+        "method": "K-S p_value",
+        "threshold": 0.05
+      },
+      "value": 1.0497294768225177e-21
     },
     {
       "id": "eee8906827f38cbf353ba7fcf025926a",
@@ -21,7 +43,7 @@
         "method": "K-S p_value",
         "threshold": 0.05
       },
-      "value": 2.3258676337757773e-20
+      "value": 5.629792743403623e-14
     },
     {
       "id": "514a6d13e297f66ec005da0085ca6f6e",
@@ -32,51 +54,18 @@
         "method": "K-S p_value",
         "threshold": 0.05
       },
-      "value": 8.014168759616871e-30
-    },
-    {
-      "id": "815a838e92c02ac5007fdf9fb8d8b9c1",
-      "metric_name": "ValueDrift(column=image_width,method=chi-square p_value,threshold=0.05)",
-      "config": {
-        "type": "evidently:metric_v2:ValueDrift",
-        "column": "image_width",
-        "method": "chi-square p_value",
-        "threshold": 0.05
-      },
-      "value": 0.0
-    },
-    {
-      "id": "9125b7f5db1310723338ce8dc67afe29",
-      "metric_name": "ValueDrift(column=image_height,method=chi-square p_value,threshold=0.05)",
-      "config": {
-        "type": "evidently:metric_v2:ValueDrift",
-        "column": "image_height",
-        "method": "chi-square p_value",
-        "threshold": 0.05
-      },
-      "value": 0.0
-    },
-    {
-      "id": "a13dfe20450c639dad007f8124e10044",
-      "metric_name": "ValueDrift(column=total_detections,method=chi-square p_value,threshold=0.05)",
-      "config": {
-        "type": "evidently:metric_v2:ValueDrift",
-        "column": "total_detections",
-        "method": "chi-square p_value",
-        "threshold": 0.05
-      },
-      "value": 0.00029379984480798466
+      "value": 5.89550633556283e-37
     },
     {
       "id": "157789f1a0a1e8dce996e84769dd9237",
-      "metric_name": "ValueDrift(column=detections_0,method=chi-square p_value,threshold=0.05)",
+      "metric_name": "ValueDrift(column=detections_0,method=K-S p_value,threshold=0.05)",
       "config": {
         "type": "evidently:metric_v2:ValueDrift",
         "column": "detections_0",
-        "method": "chi-square p_value",
+        "method": "K-S p_value",
         "threshold": 0.05
       },
-      "value": 0.0007570402289784196
+      "value": 1.1448951637858635e-16
     },
     {
       "id": "60280b397a99faf0c5b76d6b90b02ea9",
@@ -87,7 +76,7 @@
         "method": "chi-square p_value",
         "threshold": 0.05
       },
-      "value": 2.6058132463550973e-149
+      "value": 1.0301804356740018e-158
     },
     {
       "id": "b2a947a6117ae0aaade8dbfa22614c6c",
@@ -98,7 +87,7 @@
         "method": "Z-test p_value",
         "threshold": 0.05
       },
-      "value": 0.38539751850760373
+      "value": 0.313126576479831
     },
     {
       "id": "4741d03ee3c8a1291f14a4898e41119b",
@@ -109,7 +98,7 @@
         "method": "chi-square p_value",
         "threshold": 0.05
       },
-      "value": 0.5834021247165688
+      "value": 0.45198022629100354
     },
     {
       "id": "eb0c16fb2ba7fb7cd1eaf3007ddfc314",
@@ -120,7 +109,7 @@
         "method": "chi-square p_value",
         "threshold": 0.05
       },
-      "value": 0.0472836012484951
+      "value": 0.013286830859578434
     },
     {
       "id": "60abe373577b383a7715e1956596743a",
@@ -131,7 +120,7 @@
         "method": "Z-test p_value",
         "threshold": 0.05
       },
-      "value": 1.0
+      "value": 3.452812591397958e-08
     },
     {
       "id": "db9aa3a3b6f0cf223d3c5c3d3465559a",
@@ -153,7 +142,7 @@
         "method": "chi-square p_value",
         "threshold": 0.05
       },
-      "value": 0.5643024296290335
+      "value": 0.46153569782896153
     },
     {
       "id": "7c187a3d6eb42f1a5c432ee897b2e4b3",
@@ -164,7 +153,7 @@
         "method": "chi-square p_value",
         "threshold": 0.05
       },
-      "value": 0.307017336031959
+      "value": 0.20275748265430635
     },
     {
       "id": "f233892c20a8828394d00d27abc7374b",
@@ -175,19 +164,31 @@
         "method": "chi-square p_value",
         "threshold": 0.05
       },
-      "value": 0.2667539525631849
+      "value": 0.16767724875179704
+    },
+    {
+      "id": "a13dfe20450c639dad007f8124e10044",
+      "metric_name": "ValueDrift(column=total_detections,method=chi-square p_value,threshold=0.05)",
+      "config": {
+        "type": "evidently:metric_v2:ValueDrift",
+        "column": "total_detections",
+        "method": "chi-square p_value",
+        "threshold": 0.05
+      },
+      "value": 8.476622519674148e-12
     }
   ],
   "tests": [],
   "status": "ok",
   "ecopulse_metadata": {
     "report_kind": "production",
-    "generated_at_utc": "2026-11-28T17:41:36.107983+00:00",
+    "generated_at_utc": "2026-11-29T14:02:23.449679+00:00",
     "model": "yolo11n",
+    "environment": "local",
     "reference_rows": 300,
-    "current_rows": 37,
+    "current_rows": 51,
     "reference_total_rows": 300,
-    "current_total_rows": 46,
+    "current_total_rows": 57,
     "min_samples": 30
   }
 }

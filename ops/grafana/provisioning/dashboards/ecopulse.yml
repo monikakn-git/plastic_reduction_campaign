@@ -6,6 +6,6 @@ providers:
     folder: EcoPulse
     type: file
     disableDeletion: true
-    updateIntervalSeconds: 30
+    updateIntervalSeconds: 10
     options:
       path: /var/lib/grafana/dashboards
