@@ -270,8 +270,8 @@ def get_split_images(
 def benchmark_latency(
     model: YOLO,
     sample_images: list[Path],
-    warmup: int = 3,
-    iterations: int = 10,
+    warmup: int = 5,
+    iterations: int = 50,
     device: str | int | None = None,
 ) -> dict[str, float]:
     """Measure inference latency in milliseconds."""
