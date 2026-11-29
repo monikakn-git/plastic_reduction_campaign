@@ -45,6 +45,7 @@ reports/pytest-tmp/
 reports/drift/
 reports/mlflow_artifacts/
 reports/production_drift.*
+/ops/prometheus/prometheus.rendered.yml
 
 # Training outputs
 runs/

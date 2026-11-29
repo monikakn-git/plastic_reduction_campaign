@@ -66,9 +66,15 @@ services:
       - "127.0.0.1:8000:8000"
     environment:
       # Point the SDK at the in-cluster MLflow server
-      MLFLOW_TRACKING_URI: "http://mlflow:5000"
+      # Always use the local Compose MLflow service; no hosted tracking URI.
+      MLFLOW_TRACKING_URI: http://mlflow:5000
+      MLFLOW_TRACKING_USERNAME: ${MLFLOW_TRACKING_USERNAME:-}
+      MLFLOW_TRACKING_PASSWORD: ${MLFLOW_TRACKING_PASSWORD:-}
       # Enable MLflow integration
       ECOPULSE_DISABLE_MLFLOW: "false"
+      ECOPULSE_DISABLE_MODEL_REGISTRY: ${ECOPULSE_DISABLE_MODEL_REGISTRY:-true}
+      ECOPULSE_ENVIRONMENT: ${ECOPULSE_ENVIRONMENT:-local}
+      DATABASE_URL: ${DATABASE_URL:-}
       # Keep real inference observations and drift reports visible to this API.
       ECOPULSE_OBSERVATIONS_PATH: /app/monitoring/inference_observations.csv
       ECOPULSE_REPORTS_DIR: /app/reports
@@ -98,11 +104,19 @@ services:
   prometheus:
     image: prom/prometheus:v3.5.0
     container_name: ecopulse-prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
     ports:
       - "127.0.0.1:9090:9090"
     volumes:
-      - ./ops/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./ops/prometheus/prometheus.rendered.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus-data:/prometheus
+    environment:
+      PROMETHEUS_METRICS_USERNAME: ${PROMETHEUS_METRICS_USERNAME:-}
+      PROMETHEUS_METRICS_PASSWORD: ${PROMETHEUS_METRICS_PASSWORD:-}
+      GRAFANA_CLOUD_PROMETHEUS_URL: ${GRAFANA_CLOUD_PROMETHEUS_URL:-}
+      GRAFANA_CLOUD_INSTANCE_ID: ${GRAFANA_CLOUD_INSTANCE_ID:-}
+      GRAFANA_CLOUD_ACCESS_TOKEN: ${GRAFANA_CLOUD_ACCESS_TOKEN:-}
     depends_on:
       - api
     restart: unless-stopped

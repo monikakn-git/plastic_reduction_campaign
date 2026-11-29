@@ -1,5 +1,5 @@
 global:
-  scrape_interval: 15s
+  scrape_interval: 30s
   evaluation_interval: 15s
 
 scrape_configs:
@@ -7,3 +7,35 @@ scrape_configs:
     metrics_path: /metrics
     static_configs:
       - targets: ["api:8000"]
+    relabel_configs:
+      - target_label: environment
+        replacement: local
+
+  # Also scrape a FastAPI process launched directly on the Windows host
+  # (for example, `python -m uvicorn ... --port 8000`).
+  - job_name: ecopulse-local-host
+    metrics_path: /metrics
+    basic_auth:
+      username: "${PROMETHEUS_METRICS_USERNAME}"
+      password: "${PROMETHEUS_METRICS_PASSWORD}"
+    static_configs:
+      - targets: ["host.docker.internal:8000"]
+    relabel_configs:
+      - target_label: environment
+        replacement: local
+
+  # Scrape the public production API so this local Prometheus/Grafana stack
+  # displays real Render traffic. The scrape is HTTPS and uses the same /metrics
+  # endpoint as the Compose API.
+  - job_name: ecopulse-render
+    scheme: https
+    metrics_path: /metrics
+    scrape_interval: 30s
+    basic_auth:
+      username: "${PROMETHEUS_METRICS_USERNAME}"
+      password: "${PROMETHEUS_METRICS_PASSWORD}"
+    static_configs:
+      - targets: ["plastic-reduction-campaign-2.onrender.com"]
+    relabel_configs:
+      - target_label: environment
+        replacement: production

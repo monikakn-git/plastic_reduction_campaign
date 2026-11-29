@@ -43,7 +43,7 @@ def _read_observations(path: Path) -> pd.DataFrame:
 def _write_insufficient_report(
     *, reference_rows: int, current_rows: int, reference_total: int,
     current_total: int, min_samples: int, model: str | None, reason: str,
-    output_html: Path, output_json: Path,
+    output_html: Path, output_json: Path, environment: str = "local",
 ) -> dict:
     generated_at = datetime.now(timezone.utc).isoformat()
     payload = {
@@ -54,6 +54,7 @@ def _write_insufficient_report(
             "report_kind": "production",
             "generated_at_utc": generated_at,
             "model": model,
+            "environment": environment,
             "reference_rows": reference_rows,
             "current_rows": current_rows,
             "reference_total_rows": reference_total,
@@ -88,12 +89,26 @@ def generate_report(
     output_json: Path = REPORTS_DIR / "production_drift.json",
     min_samples: int = DEFAULT_MIN_SAMPLES,
     model_name: str | None = None,
+    environment: str | None = None,
 ) -> dict:
     """Compare same-model reference/current rows; never synthesize observations."""
     if min_samples < 1:
         raise ValueError("min_samples must be at least 1")
+    selected_environment = (
+        environment
+        or os.environ.get(
+            "ECOPULSE_DRIFT_ENVIRONMENT",
+            os.environ.get("ECOPULSE_ENVIRONMENT", "local"),
+        )
+    ).strip().lower()
     reference_all = _read_observations(reference_path)
-    current_all = _read_observations(current_path)
+    if os.environ.get("DATABASE_URL", "").strip():
+        from src.monitoring.observations import read_postgres_observations
+
+        current_rows = read_postgres_observations(selected_environment)
+        current_all = pd.DataFrame(current_rows, columns=["model", *FEATURE_COLUMNS])
+    else:
+        current_all = _read_observations(current_path)
     reference_total = len(reference_all)
     current_total = len(current_all)
 
@@ -119,6 +134,7 @@ def generate_report(
             reference_rows=0, current_rows=0, reference_total=reference_total,
             current_total=current_total, min_samples=min_samples, model=None,
             reason=reason, output_html=output_html, output_json=output_json,
+            environment=selected_environment,
         )
 
     reference = reference_all.loc[
@@ -137,6 +153,7 @@ def generate_report(
             reference_total=reference_total, current_total=current_total,
             min_samples=min_samples, model=selected_model, reason=reason,
             output_html=output_html, output_json=output_json,
+            environment=selected_environment,
         )
 
     # `model` is cohort metadata, not a drift feature. The report receives only
@@ -153,6 +170,7 @@ def generate_report(
         "report_kind": "production",
         "generated_at_utc": datetime.now(timezone.utc).isoformat(),
         "model": selected_model,
+        "environment": selected_environment,
         "reference_rows": len(reference),
         "current_rows": len(current),
         "reference_total_rows": reference_total,

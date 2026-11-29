@@ -1,5 +1,7 @@
+import base64
 import io
 import os
+import secrets
 import tempfile
 import threading
 from contextlib import asynccontextmanager
@@ -9,6 +11,7 @@ from typing import Optional
 
 from fastapi import BackgroundTasks, FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
+from fastapi.responses import PlainTextResponse
 from PIL import Image, UnidentifiedImageError
 import psutil
 from starlette.concurrency import run_in_threadpool
@@ -48,6 +51,35 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+
+
+@app.middleware("http")
+async def protect_metrics_endpoint(request, call_next):
+    """Optionally require HTTP Basic auth for externally scraped metrics."""
+    if request.url.path == "/metrics":
+        username = os.environ.get("PROMETHEUS_METRICS_USERNAME", "")
+        password = os.environ.get("PROMETHEUS_METRICS_PASSWORD", "")
+        if username or password:
+            authorization = request.headers.get("authorization", "")
+            supplied_user = supplied_password = ""
+            try:
+                scheme, encoded = authorization.split(" ", 1)
+                if scheme.lower() == "basic":
+                    decoded = base64.b64decode(encoded, validate=True).decode("utf-8")
+                    supplied_user, supplied_password = decoded.split(":", 1)
+            except (ValueError, UnicodeDecodeError):
+                pass
+            user_ok = secrets.compare_digest(supplied_user, username)
+            password_ok = secrets.compare_digest(supplied_password, password)
+            if not (username and password and user_ok and password_ok):
+                return PlainTextResponse(
+                    "Metrics authentication required.",
+                    status_code=401,
+                    headers={"WWW-Authenticate": 'Basic realm="EcoPulse metrics"'},
+                )
+    return await call_next(request)
+
+
 UI_FILE = Path(__file__).with_name("ui.html")
 MAX_UPLOAD_BYTES = int(os.environ.get("ECOPULSE_MAX_UPLOAD_BYTES", 10 * 1024 * 1024))
 MAX_IMAGE_PIXELS = int(os.environ.get("ECOPULSE_MAX_IMAGE_PIXELS", 40_000_000))
@@ -115,7 +147,7 @@ def _refresh_real_drift_report() -> None:
             )
         except Exception as exc:
             # Monitoring failures must not affect image predictions.
-            print(f"Warning: could not refresh Evidently drift report: {exc}")
+            print(f"Warning: could not refresh Evidently drift report ({type(exc).__name__}).")
 
         with _DRIFT_REFRESH_LOCK:
             if _DRIFT_REFRESH_REQUESTED:
@@ -123,6 +155,23 @@ def _refresh_real_drift_report() -> None:
                 continue
             _DRIFT_REFRESH_PENDING = False
             return
+
+
+def _persist_inference_observation(
+    result: dict,
+    model_name: str,
+    image_width: int,
+    image_height: int,
+    registered: dict | None,
+) -> None:
+    """Write privacy-safe data after responding; telemetry errors are non-fatal."""
+    try:
+        persisted = log_observation(result, model_name, image_width, image_height, registered)
+    except Exception as exc:
+        print(f"Warning: observation persistence failed ({type(exc).__name__}).")
+        return
+    if persisted and _schedule_drift_refresh():
+        _refresh_real_drift_report()
 
 
 def _refresh_drift_report_on_startup() -> None:
@@ -142,8 +191,11 @@ def _refresh_drift_report_on_startup() -> None:
 
 
 def _registered_model_for_serving(model_name: str) -> dict | None:
-    """Resolve MLflow aliases when enabled, otherwise use the local checkpoint."""
-    if os.environ.get("ECOPULSE_DISABLE_MLFLOW", "").lower() in {"1", "true", "yes"}:
+    """Resolve registry aliases only when explicitly allowed."""
+    registry_disabled = os.environ.get("ECOPULSE_DISABLE_MODEL_REGISTRY")
+    if registry_disabled is None:
+        registry_disabled = os.environ.get("ECOPULSE_DISABLE_MLFLOW", "")
+    if registry_disabled.lower() in {"1", "true", "yes"}:
         return None
 
     from mlflow.exceptions import MlflowException
@@ -414,22 +466,19 @@ async def predict(
         result["latitude"] = latitude
         result["longitude"] = longitude
         result["assessment"] = assessment
-        try:
-            log_observation(result, model_name, image_width, image_height, registered)
-            if _schedule_drift_refresh():
-                background_tasks.add_task(_refresh_real_drift_report)
-        except Exception as exc:
-            print(f"Warning: could not persist drift observation: {exc}")
-
         result["uploaded_filename"] = file.filename
 
-        # Log prediction to MLflow
-        log_prediction(
+        # Telemetry runs after the response. The loggers deliberately omit the
+        # uploaded image, filename, coordinates, site ID, and bounding boxes.
+        background_tasks.add_task(
+            _persist_inference_observation,
             result,
-            latitude=latitude,
-            longitude=longitude,
-            site_id=site_id,
+            model_name,
+            image_width,
+            image_height,
+            registered,
         )
+        background_tasks.add_task(log_prediction, result)
 
         return result
 

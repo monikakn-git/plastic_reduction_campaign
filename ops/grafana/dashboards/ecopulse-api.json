@@ -28,8 +28,8 @@
       "id": 1,
       "targets": [
         {
-          "expr": "sum(rate(http_requests_total[5m])) by (handler, method)",
-          "legendFormat": "{{method}} {{handler}}",
+          "expr": "sum(rate(http_requests_total{job=~\"ecopulse-(api|local-host|render)\"}[5m])) by (job, handler, method)",
+          "legendFormat": "{{job}} · {{method}} {{handler}}",
           "refId": "A"
         }
       ],
@@ -56,8 +56,8 @@
       "id": 2,
       "targets": [
         {
-          "expr": "histogram_quantile(0.95, sum(rate(ecopulse_inference_duration_seconds_bucket[5m])) by (le, model))",
-          "legendFormat": "{{model}} p95",
+          "expr": "histogram_quantile(0.95, sum(rate(ecopulse_inference_duration_seconds_bucket{job=~\"ecopulse-(api|local-host|render)\"}[5m])) by (job, le, model))",
+          "legendFormat": "{{job}} · {{model}} p95",
           "refId": "A"
         }
       ],
@@ -84,8 +84,8 @@
       "id": 3,
       "targets": [
         {
-          "expr": "sum(rate(ecopulse_detections_total[5m])) by (model, class_name)",
-          "legendFormat": "{{model}} {{class_name}}",
+          "expr": "sum(rate(ecopulse_detections_total{job=~\"ecopulse-(api|local-host|render)\"}[5m])) by (job, model, class_name)",
+          "legendFormat": "{{job}} · {{model}} {{class_name}}",
           "refId": "A"
         }
       ],
@@ -112,8 +112,8 @@
       "id": 4,
       "targets": [
         {
-          "expr": "sum(rate(http_requests_total{status=~\"5..\"}[5m]))",
-          "legendFormat": "HTTP 5xx/s",
+          "expr": "sum(rate(http_requests_total{job=~\"ecopulse-(api|local-host|render)\",status=~\"5..\"}[5m])) by (job)",
+          "legendFormat": "{{job}} · HTTP 5xx/s",
           "refId": "A"
         }
       ],
@@ -140,8 +140,8 @@
       "id": 5,
       "targets": [
         {
-          "expr": "sum(increase(http_requests_total[6h])) by (handler, method)",
-          "legendFormat": "{{handler}} {{method}}",
+          "expr": "sum(increase(http_requests_total{job=~\"ecopulse-(api|local-host|render)\"}[6h])) by (job, handler, method)",
+          "legendFormat": "{{job}} · {{handler}} {{method}}",
           "refId": "A"
         }
       ],
@@ -168,8 +168,8 @@
       "id": 6,
       "targets": [
         {
-          "expr": "sum(increase(ecopulse_inference_duration_seconds_count[6h])) by (model)",
-          "legendFormat": "{{model}}",
+          "expr": "sum(increase(ecopulse_inference_duration_seconds_count{job=~\"ecopulse-(api|local-host|render)\"}[6h])) by (job, model)",
+          "legendFormat": "{{job}} · {{model}}",
           "refId": "A"
         }
       ],
@@ -196,8 +196,8 @@
       "id": 7,
       "targets": [
         {
-          "expr": "up{job=\"ecopulse-api\"}",
-          "legendFormat": "API",
+          "expr": "up{job=~\"ecopulse-(api|local-host|render)\"}",
+          "legendFormat": "{{job}} · API",
           "refId": "A"
         }
       ],
@@ -224,8 +224,8 @@
       "id": 8,
       "targets": [
         {
-          "expr": "sum(rate(ecopulse_inference_duration_seconds_sum[5m])) by (model) / sum(rate(ecopulse_inference_duration_seconds_count[5m])) by (model)",
-          "legendFormat": "{{model}}",
+          "expr": "sum(rate(ecopulse_inference_duration_seconds_sum{job=~\"ecopulse-(api|local-host|render)\"}[5m])) by (job, model) / sum(rate(ecopulse_inference_duration_seconds_count{job=~\"ecopulse-(api|local-host|render)\"}[5m])) by (job, model)",
+          "legendFormat": "{{job}} · {{model}}",
           "refId": "A"
         }
       ],
@@ -254,7 +254,7 @@
       "id": 9,
       "targets": [
         {
-          "expr": "ecopulse_drift_value{metric=\"drift_share\"}",
+          "expr": "ecopulse_drift_value{job=~\"ecopulse-(api|local-host|render)\",metric=\"drift_share\"}",
           "refId": "A"
         }
       ],
@@ -281,7 +281,7 @@
       "id": 10,
       "targets": [
         {
-          "expr": "ecopulse_drift_value{metric=\"drifted_columns\"}",
+          "expr": "ecopulse_drift_value{job=~\"ecopulse-(api|local-host|render)\",metric=\"drifted_columns\"}",
           "refId": "A"
         }
       ],
@@ -308,7 +308,7 @@
       "id": 11,
       "targets": [
         {
-          "expr": "ecopulse_model_quality{metric=\"map50\"}",
+          "expr": "ecopulse_model_quality{job=~\"ecopulse-(api|local-host|render)\",metric=\"map50\"}",
           "refId": "A"
         }
       ],
@@ -335,8 +335,8 @@
       "id": 12,
       "targets": [
         {
-          "expr": "ecopulse_drift_value{metric=\"p_value\"}",
-          "legendFormat": "{{feature}}",
+          "expr": "ecopulse_drift_value{job=~\"ecopulse-(api|local-host|render)\",metric=\"p_value\"}",
+          "legendFormat": "{{job}} · {{feature}}",
           "refId": "A"
         }
       ],
@@ -363,8 +363,8 @@
       "id": 13,
       "targets": [
         {
-          "expr": "ecopulse_served_model_version",
-          "legendFormat": "{{model}}",
+          "expr": "ecopulse_served_model_version{job=~\"ecopulse-(api|local-host|render)\"}",
+          "legendFormat": "{{job}} · {{model}}",
           "refId": "A"
         }
       ],
@@ -391,7 +391,7 @@
       "id": 14,
       "targets": [
         {
-          "expr": "time() - ecopulse_drift_report_generated_timestamp_seconds",
+          "expr": "time() - ecopulse_drift_report_generated_timestamp_seconds{job=~\"ecopulse-(api|local-host|render)\"}",
           "refId": "A"
         }
       ],
@@ -420,8 +420,8 @@
       "id": 15,
       "targets": [
         {
-          "expr": "sum(increase(ecopulse_waste_objects_total[6h])) by (model)",
-          "legendFormat": "{{model}}",
+          "expr": "sum(increase(ecopulse_waste_objects_total{job=~\"ecopulse-(api|local-host|render)\"}[6h])) by (job, model)",
+          "legendFormat": "{{job}} · {{model}}",
           "refId": "A"
         }
       ],
@@ -450,8 +450,8 @@
       "id": 16,
       "targets": [
         {
-          "expr": "sum(increase(ecopulse_waste_alerts_total[6h])) by (severity, model)",
-          "legendFormat": "{{severity}} \u00b7 {{model}}",
+          "expr": "sum(increase(ecopulse_waste_alerts_total{job=~\"ecopulse-(api|local-host|render)\"}[6h])) by (job, severity, model)",
+          "legendFormat": "{{job}} · {{severity}} · {{model}}",
           "refId": "A"
         }
       ],
@@ -481,8 +481,8 @@
       "id": 17,
       "targets": [
         {
-          "expr": "ecopulse_model_quality{metric=~\"precision|recall|map50|map50_95\"}",
-          "legendFormat": "{{model}} \u00b7 {{metric}}",
+          "expr": "ecopulse_model_quality{job=~\"ecopulse-(api|local-host|render)\",metric=~\"precision|recall|map50|map50_95\"}",
+          "legendFormat": "{{job}} · {{model}} · {{metric}}",
           "refId": "A"
         }
       ],
@@ -511,8 +511,8 @@
       "id": 18,
       "targets": [
         {
-          "expr": "sum(increase(ecopulse_ai_enrichments_total[6h])) by (provider)",
-          "legendFormat": "{{provider}}",
+          "expr": "sum(increase(ecopulse_ai_enrichments_total{job=~\"ecopulse-(api|local-host|render)\"}[6h])) by (job, provider)",
+          "legendFormat": "{{job}} · {{provider}}",
           "refId": "A"
         }
       ],
@@ -542,7 +542,7 @@
       "id": 19,
       "targets": [
         {
-          "expr": "ecopulse_process_cpu_utilization_ratio",
+          "expr": "ecopulse_process_cpu_utilization_ratio{job=~\"ecopulse-(api|local-host|render)\"}",
           "refId": "A"
         }
       ],
@@ -571,7 +571,7 @@
       "id": 20,
       "targets": [
         {
-          "expr": "ecopulse_process_resident_memory_bytes",
+          "expr": "ecopulse_process_resident_memory_bytes{job=~\"ecopulse-(api|local-host|render)\"}",
           "refId": "A"
         }
       ],

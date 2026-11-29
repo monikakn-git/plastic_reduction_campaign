@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 
 import pandas as pd
 
@@ -83,3 +84,45 @@ def test_drift_reports_cold_start(monkeypatch, tmp_path):
     assert payload["status"] == "insufficient_data"
     assert payload["ecopulse_metadata"]["reference_total_rows"] == 0
     assert payload["ecopulse_metadata"]["current_total_rows"] == 0
+
+
+def test_generate_report_reads_environment_slice_from_postgres(
+    monkeypatch, tmp_path
+):
+    from src.monitoring import observations
+
+    reference = tmp_path / "reference.csv"
+    _frame("yolo11n", 3).to_csv(reference, index=False)
+    captured = {}
+    rows = _frame("yolo11n", 3).to_dict(orient="records")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://example.invalid/test")
+    monkeypatch.setenv("ECOPULSE_DRIFT_ENVIRONMENT", "production")
+    monkeypatch.setattr(
+        observations,
+        "read_postgres_observations",
+        lambda environment, limit=5000: captured.update(environment=environment) or rows,
+    )
+
+    class Snapshot:
+        def save_html(self, path):
+            Path(path).write_text("<html/>", encoding="utf-8")
+
+        def json(self):
+            return json.dumps({"metrics": [], "tests": []})
+
+    class FakeReport:
+        def __init__(self, _presets):
+            pass
+
+        def run(self, *, current_data, reference_data):
+            return Snapshot()
+
+    monkeypatch.setattr(drift, "Report", FakeReport)
+    result = drift.generate_report(
+        reference, tmp_path / "ignored.csv", tmp_path / "drift.html",
+        tmp_path / "drift.json", min_samples=2,
+    )
+
+    assert result["status"] == "ok"
+    assert result["ecopulse_metadata"]["environment"] == "production"
+    assert captured["environment"] == "production"

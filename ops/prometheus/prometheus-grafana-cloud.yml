@@ -1,0 +1,43 @@
+global:
+  scrape_interval: 30s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: ecopulse-api
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["api:8000"]
+    relabel_configs:
+      - target_label: environment
+        replacement: local
+
+  - job_name: ecopulse-local-host
+    metrics_path: /metrics
+    basic_auth:
+      username: "${PROMETHEUS_METRICS_USERNAME}"
+      password: "${PROMETHEUS_METRICS_PASSWORD}"
+    static_configs:
+      - targets: ["host.docker.internal:8000"]
+    relabel_configs:
+      - target_label: environment
+        replacement: local
+
+  # Forward this production scrape to Grafana Cloud along with both local jobs.
+  - job_name: ecopulse-render
+    scheme: https
+    metrics_path: /metrics
+    scrape_interval: 30s
+    basic_auth:
+      username: "${PROMETHEUS_METRICS_USERNAME}"
+      password: "${PROMETHEUS_METRICS_PASSWORD}"
+    static_configs:
+      - targets: ["plastic-reduction-campaign-2.onrender.com"]
+    relabel_configs:
+      - target_label: environment
+        replacement: production
+
+remote_write:
+  - url: ${GRAFANA_CLOUD_PROMETHEUS_URL}
+    basic_auth:
+      username: ${GRAFANA_CLOUD_INSTANCE_ID}
+      password: ${GRAFANA_CLOUD_ACCESS_TOKEN}
