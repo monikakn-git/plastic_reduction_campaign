@@ -16,6 +16,9 @@ def _png_bytes():
 
 
 def test_predict_persists_real_inference_summary(monkeypatch, tmp_path):
+    # This endpoint test should not inherit local Prometheus basic auth settings.
+    monkeypatch.setenv("PROMETHEUS_METRICS_USERNAME", "")
+    monkeypatch.setenv("PROMETHEUS_METRICS_PASSWORD", "")
     checkpoint = tmp_path / "yolo11n_best.pt"
     checkpoint.write_bytes(b"test checkpoint placeholder")
     output = tmp_path / "observations.csv"

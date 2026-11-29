@@ -15,6 +15,8 @@ def _frame(model, count):
 
 
 def test_generate_report_compares_only_matching_model_slice(monkeypatch, tmp_path):
+    # Keep machine-local .env database settings from redirecting this CSV test.
+    monkeypatch.setenv("DATABASE_URL", "")
     reference = tmp_path / "reference.csv"
     current = tmp_path / "current.csv"
     _frame("yolo11n", 3).to_csv(reference, index=False)
@@ -51,7 +53,11 @@ def test_generate_report_compares_only_matching_model_slice(monkeypatch, tmp_pat
     assert output_html.is_file() and output_json.is_file()
 
 
-def test_generate_report_reports_insufficient_data_without_fabricating_rows(tmp_path):
+def test_generate_report_reports_insufficient_data_without_fabricating_rows(
+    monkeypatch, tmp_path
+):
+    # This test exercises the CSV cold-start path, independent of Neon settings.
+    monkeypatch.setenv("DATABASE_URL", "")
     reference, current = tmp_path / "reference.csv", tmp_path / "current.csv"
     _frame("yolo11n", 2).to_csv(reference, index=False)
     _frame("yolo11n", 1).to_csv(current, index=False)
@@ -67,7 +73,8 @@ def test_generate_report_reports_insufficient_data_without_fabricating_rows(tmp_
     assert not payload.get("synthetic_demo")
 
 
-def test_drift_reports_cold_start(tmp_path):
+def test_drift_reports_cold_start(monkeypatch, tmp_path):
+    monkeypatch.setenv("DATABASE_URL", "")
     output_html, output_json = tmp_path / "drift.html", tmp_path / "drift.json"
     payload = drift.generate_report(
         tmp_path / "missing-reference.csv", tmp_path / "missing-current.csv",

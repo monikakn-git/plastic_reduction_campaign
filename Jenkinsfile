@@ -258,6 +258,15 @@ pipeline {
             }
         }
 
+        stage('Approve Render deployment') {
+            when {
+                branch 'master'
+            }
+            steps {
+                input message: 'All CI gates passed. Approve deployment of this build to the existing Render production service?', ok: 'Approve Render deployment'
+            }
+        }
+
         stage('Deploy API to Render') {
             when {
                 branch 'master'
